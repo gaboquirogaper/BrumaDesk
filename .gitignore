@@ -1,0 +1,9 @@
+# Compilador local y temporales
+/.herramientas/
+/target/
+# Datos personales: configuración, índice de archivos y capturas del escritorio real
+bruma.ini
+bruma-indice*
+/captura.png
+*.exe
+*.tmp

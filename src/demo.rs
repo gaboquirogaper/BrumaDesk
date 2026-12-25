@@ -1,0 +1,50 @@
+//! Solo con `--features demo`: escritorio ficticio para grabar imágenes sin tocar ni mostrar el escritorio real.
+use super::*;
+static BMP: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Fondo propio (fondo.bmp junto al ejecutable) que tapa toda la pantalla.
+pub unsafe fn backdrop(inst: HINSTANCE) -> Result<()> {
+    let f = config::file().with_file_name("fondo.bmp");
+    let b = LoadImageW(None, &HSTRING::from(f.as_path()), IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION)?;
+    BMP.store(b.0 as isize, std::sync::atomic::Ordering::Relaxed);
+    RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: inst, lpszClassName: w!("BrumaFondo"), hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
+    let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, w!("BrumaFondo"), w!("Bruma demo"), WS_POPUP | WS_VISIBLE, 0, 0, w, h, None, None, Some(inst), None)?;
+    Ok(())
+}
+unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if m == WM_MOUSEACTIVATE { return LRESULT(MA_NOACTIVATE as isize) }
+    if m == WM_ERASEBKGND { return LRESULT(1) }
+    if m != WM_PAINT && m != WM_PRINTCLIENT { return DefWindowProcW(h, m, w, l) }
+    let mut p = PAINTSTRUCT::default();
+    let dc = if m == WM_PAINT { BeginPaint(h, &mut p) } else { HDC(w.0 as _) };
+    let mem = CreateCompatibleDC(None);
+    let old = SelectObject(mem, HGDIOBJ(BMP.load(std::sync::atomic::Ordering::Relaxed) as _));
+    let _ = BitBlt(dc, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), Some(mem), 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    let _ = DeleteDC(mem);
+    if m == WM_PAINT { let _ = EndPaint(h, &p); }
+    LRESULT(0)
+}
+pub fn status() -> status::Status {
+    let o = |i: &str, n: &str| (i.to_string(), n.to_string());
+    status::Status { vol: 62, mute: false, mic: Some((45, false)), net: Some((true, "Casa".into())), battery: None,
+        outs: vec![o("a", "Altavoces"), o("b", "Auriculares"), o("c", "Monitor")], out: "a".into(), media: Some(("Niebla de la mañana".into(), "Demo".into(), true)) }
+}
+/// Órdenes del grabador: 0 ajustes, 1 buscador, 2 centro de control, 3 soltar el archivo `w` en el punto `l`.
+pub unsafe fn act(a: &mut App, k: u32, w: usize, l: isize) {
+    match k {
+        0 => if a.settings.is_some() { a.close_settings() } else { a.open_settings() },
+        1 => a.toggle_search(),
+        2 => a.toggle_center(),
+        _ => {
+            let p = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
+            let item = |i: &Panel| match &i.kind { Kind::Box(b) => b.items.get(w).map(|t| t.path.clone()), _ => None };
+            // 4 devuelve a la caja el primer archivo suelto.
+            let path = if k == 4 { a.cfg.loose.first().map(|x| x.path.clone()) } else { a.panels.iter().find_map(item) };
+            let Some(path) = path else { return };
+            let h = GetAncestor(WindowFromPoint(p), GA_ROOT);
+            desk::drop_here(a, h, &path, true, p)
+        }
+    }
+}
