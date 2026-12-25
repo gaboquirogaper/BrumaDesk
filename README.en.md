@@ -2,6 +2,8 @@
 
 <p align="center"><b>A glass dock, folder boxes, widgets and top bar for Windows 11.</b><br>Written in Rust, with no embedded browser. Uses 30 to 40 MB of memory.</p>
 
+<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.0/BrumaDesk-0.1.0-windows-x64.zip"><img src="docs/download.svg" alt="Download BrumaDesk 0.1.0 for Windows 11" height="48"></a></p>
+
 <p align="center"><a href="README.md">Español</a> · <b>English</b></p>
 
 ![Desktop with dock, folder boxes, widgets and top bar](docs/captura.png)
@@ -38,13 +40,21 @@ Sizes and transparency change as you drag.
 - **Your wallpaper is left alone:** the accent colour comes from it.
 
 ## Install
-You need Windows 11 and [Rust](https://rustup.rs).
+1. [Download the .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.0/BrumaDesk-0.1.0-windows-x64.zip) and extract everything to a folder of your own.
+2. Run `Bruma.exe`. No installer or admin rights needed.
+
+The program is not signed, so Windows may show "Windows protected your PC". If you downloaded it from here, choose **More info** → **Run anyway**.
+
+To quit, right-click any panel → **Salir de Bruma**. The Windows taskbar and desktop icons come back.
+
+### Build from source
+With [Rust](https://rustup.rs) installed:
 
 ```powershell
 cargo build --release
 ```
 
-Run `target\release\bruma.exe`. No installer or admin rights needed. To quit, right-click any panel → **Salir de Bruma**. The Windows taskbar and desktop icons come back.
+The program ends up at `target\release\bruma.exe`.
 
 ## Status
 First version, tested on a single Windows 11 Pro PC with one monitor. Multiple monitors and full-screen games are untested.
