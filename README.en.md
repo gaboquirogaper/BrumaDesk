@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/portada.webp" alt="BrumaDesk: the name emerges from the mist on a glass panel" width="100%"></p>
 
-<p align="center"><b>A glass dock, folder boxes, widgets and top bar for Windows 11.</b><br>Written in Rust, with no embedded browser. Uses 30 to 40 MB of memory.</p>
+<p align="center"><b>A glass dock, folder boxes, widgets and top bar for Windows 11.</b><br>Written in Rust, with no embedded browser. Uses 20 to 30 MB of memory.</p>
 
-<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.0/BrumaDesk-0.1.0-windows-x64.zip"><img src="docs/download.svg" alt="Download BrumaDesk 0.1.0 for Windows 11" height="48"></a></p>
+<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.1/BrumaDesk-0.1.1-windows-x64.zip"><img src="docs/download.svg" alt="Download BrumaDesk 0.1.1 for Windows 11" height="48"></a></p>
 
 <p align="center"><a href="README.md">Español</a> · <b>English</b></p>
 
@@ -40,8 +40,9 @@ Sizes and transparency change as you drag.
 - **Your wallpaper is left alone:** the accent colour comes from it.
 
 ## Install
-1. [Download the .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.0/BrumaDesk-0.1.0-windows-x64.zip) and extract everything to a folder of your own.
+1. [Download the .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.1/BrumaDesk-0.1.1-windows-x64.zip) and extract everything to a folder of your own.
 2. Run `Bruma.exe`. No installer or admin rights needed.
+3. The first run asks whether to open it when Windows starts, and adds **BrumaDesk** to the Start menu.
 
 The program is not signed, so Windows may show "Windows protected your PC". If you downloaded it from here, choose **More info** → **Run anyway**.
 
