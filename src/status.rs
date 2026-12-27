@@ -22,11 +22,11 @@ pub struct Status {
 pub enum Cmd { Out(String), Vol(u8), Mute(bool), Mic(u8), MicMute(bool), Play, Next, Prev, Refresh }
 pub static NOW: Mutex<Option<Status>> = Mutex::new(None);
 
-unsafe fn endpoint(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<IAudioEndpointVolume> { e.GetDefaultAudioEndpoint(flow, eConsole)?.Activate(CLSCTX_ALL, None) }
-unsafe fn level(v: &IAudioEndpointVolume) -> Result<(u8, bool)> { Ok(((v.GetMasterVolumeLevelScalar()? * 100.0).round() as u8, v.GetMute()?.as_bool())) }
+pub unsafe fn endpoint(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<IAudioEndpointVolume> { e.GetDefaultAudioEndpoint(flow, eConsole)?.Activate(CLSCTX_ALL, None) }
+pub unsafe fn level(v: &IAudioEndpointVolume) -> Result<(u8, bool)> { Ok(((v.GetMasterVolumeLevelScalar()? * 100.0).round() as u8, v.GetMute()?.as_bool())) }
 
 unsafe fn text(p: PWSTR) -> String { let t = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); t }
-unsafe fn outputs(e: &IMMDeviceEnumerator) -> Vec<(String, String)> {
+pub unsafe fn outputs(e: &IMMDeviceEnumerator) -> Vec<(String, String)> {
     let Ok(c) = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) else { return vec![] };
     let name = PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 14 };
     (0..c.GetCount().unwrap_or(0)).filter_map(|i| {
@@ -48,14 +48,14 @@ unsafe fn set_output(id: &str) -> Result<()> {
     Ok(())
 }
 
-fn media(m: &Option<GlobalSystemMediaTransportControlsSessionManager>) -> Option<(GlobalSystemMediaTransportControlsSession, String, String, bool)> {
+pub fn media(m: &Option<GlobalSystemMediaTransportControlsSessionManager>) -> Option<(GlobalSystemMediaTransportControlsSession, String, String, bool)> {
     let s = m.as_ref()?.GetCurrentSession().ok()?;
     let p = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
     let play = s.GetPlaybackInfo().ok()?.PlaybackStatus().ok()? == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
     let (t, a) = (p.Title().ok()?.to_string(), p.Artist().map(|a| a.to_string()).unwrap_or_default());
     if t.is_empty() { None } else { Some((s, t, a, play)) }
 }
-fn net() -> Option<(bool, String)> {
+pub fn net() -> Option<(bool, String)> {
     let p = NetworkInformation::GetInternetConnectionProfile().ok()?;
     Some((p.IsWlanConnectionProfile().unwrap_or(false), p.ProfileName().map(|n| n.to_string()).unwrap_or_default()))
 }

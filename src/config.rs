@@ -9,10 +9,10 @@ pub struct WidgetCfg { pub kind: String, pub x: f32, pub y: f32, pub on: bool }
 #[derive(Clone, Debug, PartialEq)]
 pub struct LooseCfg { pub x: f32, pub y: f32, pub path: String }
 #[derive(Clone, Debug, PartialEq)]
-pub struct Config { pub clear: f32, pub loose: Vec<LooseCfg>, pub dock_fixed: bool, pub icon: f32, pub explorer_alpha: u8, pub hotkey: u8, pub bar: bool, pub taskbar: u8, pub zoom: f32, pub bar_k: f32, pub box_icon: f32, pub widget_k: f32, pub hide_icons: bool, pub above: Vec<String>, pub pins: Vec<String>, pub boxes: Vec<BoxCfg>, pub widgets: Vec<WidgetCfg> }
+pub struct Config { pub greeted: bool, pub clear: f32, pub loose: Vec<LooseCfg>, pub dock_fixed: bool, pub icon: f32, pub explorer_alpha: u8, pub hotkey: u8, pub bar: bool, pub taskbar: u8, pub zoom: f32, pub bar_k: f32, pub box_icon: f32, pub widget_k: f32, pub hide_icons: bool, pub above: Vec<String>, pub pins: Vec<String>, pub boxes: Vec<BoxCfg>, pub widgets: Vec<WidgetCfg> }
 
 impl Default for Config {
-    fn default() -> Self { Config { clear: 0.78, loose: vec![], dock_fixed: false, icon: 30.0, explorer_alpha: 209, hotkey: 0, bar: true, taskbar: 255, zoom: 1.5, bar_k: 1.0, box_icon: 46.0, widget_k: 1.0, hide_icons: true, above: vec!["Sylvie".into()], pins: vec![], boxes: vec![], widgets: vec![] } }
+    fn default() -> Self { Config { greeted: false, clear: 0.78, loose: vec![], dock_fixed: false, icon: 30.0, explorer_alpha: 209, hotkey: 0, bar: true, taskbar: 255, zoom: 1.5, bar_k: 1.0, box_icon: 46.0, widget_k: 1.0, hide_icons: true, above: vec!["Sylvie".into()], pins: vec![], boxes: vec![], widgets: vec![] } }
 }
 
 pub fn file() -> PathBuf {
@@ -28,6 +28,7 @@ impl Config {
             let Some((k, v)) = line.trim_start_matches('\u{feff}').split_once('=') else { continue };
             let v = v.trim();
             match k.trim() {
+                "bienvenida" => c.greeted = v == "1",
                 "dock_fijo" => c.dock_fixed = v == "1",
                 "icono" => c.icon = num(v, 30.0).clamp(20.0, 72.0),
                 "ampliacion" => c.zoom = num(v, 1.5).clamp(1.0, 2.0),
@@ -69,7 +70,7 @@ impl Config {
     pub fn text(&self) -> String {
         let b = |v: bool| if v { 1 } else { 0 };
         let mut s = format!("dock_fijo={}\nicono={}\nexplorador={}\natajo={}\nbarra={}\nbarra_windows={}\n", b(self.dock_fixed), self.icon, self.explorer_alpha, self.hotkey, b(self.bar), self.taskbar);
-        s += &format!("vidrio={}\n", self.clear);
+        s += &format!("bienvenida={}\nvidrio={}\n", b(self.greeted), self.clear);
         for l in &self.loose { s += &format!("suelto={},{}|{}\n", l.x, l.y, l.path) }
         s += &format!("ampliacion={}\nbarra_tamano={}\ncajas_icono={}\nwidgets_tamano={}\nocultar_iconos={}\nencima={}\n", self.zoom, self.bar_k, self.box_icon, self.widget_k, b(self.hide_icons), self.above.join("|"));
         for p in &self.pins { s += &format!("app={p}\n") }
@@ -89,7 +90,7 @@ mod tests {
     use super::*;
     #[test]
     fn ida_y_vuelta() {
-        let mut c = Config::default();
+        let mut c = Config { greeted: true, ..Config::default() };
         c.pins.push(r"C:\a=b\x.lnk".into());
         c.loose.push(LooseCfg { x: 10.0, y: 20.0, path: r"D:\a, b\c.txt".into() });
         c.widgets.push(WidgetCfg { kind: "reloj".into(), x: 1.0, y: 2.5, on: true });

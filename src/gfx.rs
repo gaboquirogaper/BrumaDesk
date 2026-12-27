@@ -18,8 +18,29 @@ pub const WHITE: Rgb = [1.0, 1.0, 1.0];
 pub enum Al { L, C, R }
 pub fn rc(x: f32, y: f32, w: f32, h: f32) -> D2D_RECT_F { D2D_RECT_F { left: x, top: y, right: x + w, bottom: y + h } }
 
+/// Lienzo que crece hasta el mayor tamaño pedido.
+struct Canvas { dc: HDC, bmp: HBITMAP, none: HGDIOBJ, cap: (i32, i32) }
+impl Canvas {
+    fn new() -> Canvas { Canvas { dc: unsafe { CreateCompatibleDC(None) }, bmp: HBITMAP::default(), none: HGDIOBJ::default(), cap: (0, 0) } }
+    fn fit(&mut self, w: i32, h: i32) -> bool { unsafe {
+        if w <= self.cap.0 && h <= self.cap.1 { return true }
+        let (cw, ch) = (w.max(self.cap.0), h.max(self.cap.1));
+        self.free();
+        let mut bits = std::ptr::null_mut();
+        let Ok(b) = CreateDIBSection(None, &bmi(cw, ch), DIB_RGB_COLORS, &mut bits, None, 0) else { return false };
+        self.none = SelectObject(self.dc, b.into());
+        (self.bmp, self.cap) = (b, (cw, ch));
+        true
+    } }
+    fn free(&mut self) { unsafe {
+        if self.bmp.is_invalid() { return }
+        SelectObject(self.dc, self.none);
+        let _ = DeleteObject(self.bmp.into());
+        (self.bmp, self.cap) = (HBITMAP::default(), (0, 0));
+    } }
+}
 pub struct Gfx {
-    dw: IDWriteFactory, rt: ID2D1DCRenderTarget, brush: ID2D1SolidColorBrush, dc: HDC, bmp: HBITMAP, cap: (i32, i32), cur: (i32, i32),
+    dw: IDWriteFactory, rt: ID2D1DCRenderTarget, brush: ID2D1SolidColorBrush, wide: Canvas, tall: Canvas, dc: HDC, cur: (i32, i32),
     pub scale: f32, fonts: HashMap<(u32, i32, Al), IDWriteTextFormat>,
 }
 impl Gfx {
@@ -32,18 +53,13 @@ impl Gfx {
             dpiX: 96.0, dpiY: 96.0, ..Default::default() })?;
         rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         let brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, None)?;
-        Ok(Gfx { dw, rt, brush, dc: CreateCompatibleDC(None), bmp: HBITMAP::default(), cap: (0, 0), cur: (0, 0), scale, fonts: HashMap::new() })
+        Ok(Gfx { dw, rt, brush, wide: Canvas::new(), tall: Canvas::new(), dc: HDC::default(), cur: (0, 0), scale, fonts: HashMap::new() })
     } }
     pub fn begin(&mut self, w: i32, h: i32) -> bool { unsafe {
-        if w > self.cap.0 || h > self.cap.1 {
-            let (cw, ch) = (w.max(self.cap.0), h.max(self.cap.1));
-            let mut bits = std::ptr::null_mut();
-            let Ok(b) = CreateDIBSection(None, &bmi(cw, ch), DIB_RGB_COLORS, &mut bits, None, 0) else { return false };
-            SelectObject(self.dc, b.into());
-            if !self.bmp.is_invalid() { let _ = DeleteObject(self.bmp.into()); }
-            self.bmp = b;
-            self.cap = (cw, ch);
-        }
+        // Barras y paneles van en lienzos distintos: uno común mediría el ancho de la barra por el alto de la caja más alta.
+        let c = if w > 3 * h { &mut self.wide } else { &mut self.tall };
+        if !c.fit(w, h) { return false }
+        self.dc = c.dc;
         self.cur = (w, h);
         if self.rt.BindDC(self.dc, &RECT { left: 0, top: 0, right: w, bottom: h }).is_err() { return false }
         self.rt.BeginDraw();
@@ -79,8 +95,8 @@ impl Gfx {
         self.col(c, a);
         self.rt.DrawEllipse(&D2D1_ELLIPSE { point: Vector2 { X: x, Y: y }, radiusX: r, radiusY: r }, &self.brush, w, None)
     } }
-    /// Libera el lienzo compartido; se vuelve a crear del tamaño justo al dibujar.
-    pub fn trim(&mut self) { self.cap = (0, 0) }
+    /// Libera el lienzo de paneles; se vuelve a crear del tamaño justo al dibujar.
+    pub fn trim(&mut self) { self.tall.free() }
     pub fn measure(&mut self, s: &str, size: f32, weight: i32) -> f32 { unsafe {
         let Some(f) = self.font(size, weight, Al::L) else { return 0.0 };
         let u: Vec<u16> = s.encode_utf16().collect();

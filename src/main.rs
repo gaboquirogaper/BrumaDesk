@@ -7,8 +7,11 @@ mod config;
 mod demo;
 mod desk;
 mod finder;
+#[cfg(test)]
+mod fugas;
 mod gfx;
 mod glass;
+mod icons;
 mod layout;
 mod search;
 mod settings;
@@ -51,6 +54,7 @@ const M_CLOSE: u32 = WM_APP + 7;
 const M_STATUS: u32 = WM_APP + 8;
 const M_MOVE: u32 = WM_APP + 9;
 const M_DRAG: u32 = WM_APP + 10;
+const M_HELLO: u32 = WM_APP + 11;
 const M_FS: u32 = WM_APP + 100;
 const DOCK: isize = 1;
 const HEAD: f32 = 42.0;
@@ -96,6 +100,11 @@ fn main() {
             if let Some(h) = other { let _ = PostMessageW(Some(h), M_INDEX, WPARAM(0), LPARAM(0)); }
             return;
         }
+        if has("--iconos") {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            icons::helper();
+            return;
+        }
         if has("--elegir-carpeta") || has("--elegir-app") {
             let folder = has("--elegir-carpeta");
             if let (Some(p), Some(h)) = (shell::pick(folder), other) {
@@ -128,11 +137,13 @@ unsafe fn run() -> Result<()> {
     let (tx, rx) = mpsc::channel::<Job>();
     let ch = ctrl.0 as isize;
     std::thread::Builder::new().stack_size(512 * 1024).spawn(move || {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        for j in rx {
+        let mut icons = icons::Icons::default();
+        loop {
+            // Sin pedidos durante unos segundos, el ayudante se cierra y devuelve su memoria.
+            let j = if icons.active() { match rx.recv_timeout(std::time::Duration::from_secs(5)) { Ok(j) => j, Err(mpsc::RecvTimeoutError::Timeout) => { icons.close(); continue } Err(_) => break } } else { match rx.recv() { Ok(j) => j, Err(_) => break } };
             let quick = j.id == finder::SEARCH;
             if quick && j.gen != search::GEN.load(std::sync::atomic::Ordering::Relaxed) { continue }
-            if let Some(px) = shell::icon(&j.path, j.size, quick) {
+            if let Some(px) = icons.get(&j.path, j.size, quick) {
                 DONE.lock().unwrap().push(Done { id: j.id, path: j.path, px });
                 let _ = PostMessageW(Some(HWND(ch as _)), M_ICON, WPARAM(0), LPARAM(0));
             }
@@ -168,6 +179,7 @@ unsafe fn run() -> Result<()> {
     a.tick();
     a.save();
     if !DEMO { a.hotkey(); a.reindex() }
+    if !DEMO && !a.cfg.greeted { let _ = PostMessageW(Some(ctrl), M_HELLO, WPARAM(0), LPARAM(0)); }
     SetTimer(Some(ctrl), 1, 1000, None);
     let hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     let mut m = MSG::default();
@@ -808,6 +820,31 @@ fn tray_icon(c: Rgb) -> Option<HICON> { unsafe {
 
 // ───────── Menú ─────────
 fn autostart() -> bool { unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, w!("Bruma"), RRF_RT_REG_SZ, None, None, None).is_ok() } }
+unsafe fn set_autostart(on: bool) {
+    if !on { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Bruma")); }
+    else if let Ok(e) = std::env::current_exe() {
+        let u: Vec<u16> = format!("\"{}\"\0", e.display()).encode_utf16().collect();
+        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Bruma"), REG_SZ.0, Some(u.as_ptr() as _), (u.len() * 2) as u32);
+    }
+}
+/// Primera apertura: pregunta una sola vez por el inicio con Windows y agrega Bruma al menú Inicio.
+unsafe fn welcome() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    // Abierto desde dentro del .zip: la carpeta temporal desaparece, así que se pregunta la próxima vez.
+    if exe.starts_with(std::env::temp_dir()) { return }
+    let lnk = known(&FOLDERID_Programs) + r"\BrumaDesk.lnk";
+    if autostart() {
+        // Ya lo había activado antes de esta versión.
+        if !std::path::Path::new(&lnk).exists() { let _ = shell::make_link(&lnk, &exe); }
+    } else {
+        let _ = shell::make_link(&lnk, &exe);
+        let r = MessageBoxW(None, w!("¿Quieres que Bruma se abra sola al iniciar Windows?\n\nPuedes cambiarlo cuando quieras: clic derecho en cualquier panel → Iniciar con Windows.\n\nTambién la encuentras en el menú Inicio como BrumaDesk."), w!("BrumaDesk"), MB_YESNO | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND);
+        // Si Bruma se cerró con la pregunta abierta, no cuenta como respuesta.
+        if r != IDYES && r != IDNO { return }
+        if r == IDYES { set_autostart(true) }
+    }
+    if let Some(a) = app() { a.cfg.greeted = true; a.save() }
+}
 unsafe fn menu(id: isize, hit: i32) {
     let Some(a) = app() else { return };
     let ctrl = a.ctrl;
@@ -931,13 +968,7 @@ unsafe fn menu(id: isize, hit: i32) {
         70..=72 => { a.cfg.hotkey = (c - 70) as u8; a.hotkey(); a.save() }
         53 => { a.cfg.bar = !a.cfg.bar; if a.cfg.bar { a.bar_on() } else { a.bar_off() } a.save(); SetTimer(Some(ctrl), 5, 500, None); }
         51 => a.recolor(true),
-        52 => {
-            if auto { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, w!("Bruma")); }
-            else if let Ok(e) = std::env::current_exe() {
-                let u: Vec<u16> = format!("\"{}\"\0", e.display()).encode_utf16().collect();
-                let _ = RegSetKeyValueW(HKEY_CURRENT_USER, RUN, w!("Bruma"), REG_SZ.0, Some(u.as_ptr() as _), (u.len() * 2) as u32);
-            }
-        }
+        52 => set_autostart(!auto),
         60 => { let _ = PostMessageW(Some(ctrl), WM_CLOSE, WPARAM(0), LPARAM(0)); }
         _ => {}
     }
@@ -980,6 +1011,7 @@ unsafe extern "system" fn ctrl_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
         _ if (WM_APP + 20..WM_APP + 26).contains(&m) => demo::act(a, m - WM_APP - 20, w.0, l.0),
         M_MOVE => a.follow(),
         M_DRAG => desk::drag(w.0 as isize, l.0 as usize),
+        M_HELLO => welcome(),
         M_MENU => menu(w.0 as isize, l.0 as i32),
         M_TRAY => if matches!(l.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) { menu(0, -1) },
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => { SetTimer(Some(h), 5, 700, None); }

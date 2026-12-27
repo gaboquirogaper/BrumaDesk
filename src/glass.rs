@@ -24,7 +24,7 @@ impl Comp {
     } }
 }
 pub struct Glass { pub hwnd: HWND, _t: DesktopWindowTarget, root: ContainerVisual, body: ContainerVisual, back: SpriteVisual, tint: SpriteVisual,
-    tint_brush: CompositionColorBrush, geo: CompositionRoundedRectangleGeometry, sh_geo: CompositionRoundedRectangleGeometry, shape: ShapeVisual, layer: LayerVisual }
+    tint_brush: CompositionColorBrush, geo: CompositionRoundedRectangleGeometry, sh_geo: CompositionRoundedRectangleGeometry, shape: ShapeVisual, surf: CompositionVisualSurface, shade: SpriteVisual }
 
 impl Glass {
     pub fn new(k: &Comp, class: PCWSTR, topmost: bool) -> Result<Glass> { unsafe {
@@ -37,23 +37,25 @@ impl Glass {
         let t = c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(hwnd, false)?;
         let root = c.CreateContainerVisual()?;
         t.SetRoot(&root)?;
-        // Sombra
-        let layer = c.CreateLayerVisual()?;
+        // Sombra. La forma maciza solo sirve de máscara y nunca se dibuja: antes iba detrás del vidrio y asomaba como una franja negra.
+        let shade = c.CreateSpriteVisual()?;
         let shape = c.CreateShapeVisual()?;
         let sh_geo = c.CreateRoundedRectangleGeometry()?;
         let sp = c.CreateSpriteShapeWithGeometry(&sh_geo)?;
-        sp.SetFillBrush(&c.CreateColorBrushWithColor(Color { A: 255, R: 8, G: 9, B: 14 })?)?;
+        sp.SetFillBrush(&c.CreateColorBrushWithColor(Color { A: 255, R: 0, G: 0, B: 0 })?)?;
         shape.Shapes()?.Append(&sp)?;
-        layer.Children()?.InsertAtTop(&shape)?;
+        let surf = c.CreateVisualSurface()?;
+        surf.SetSourceVisual(&shape)?;
+        let mask = c.CreateSurfaceBrushWithSurface(&surf)?;
+        mask.SetStretch(CompositionStretch::Fill)?;
         let ds = c.CreateDropShadow()?;
-        ds.SetBlurRadius(26.0)?;
-        ds.SetOpacity(0.42)?;
+        ds.SetBlurRadius(24.0)?;
+        ds.SetOpacity(0.78)?;
         ds.SetOffset(Vector3 { X: 0.0, Y: 8.0, Z: 0.0 })?;
         ds.SetColor(Color { A: 255, R: 0, G: 0, B: 0 })?;
-        // Sigue la forma redondeada, no el rectángulo completo.
-        ds.SetSourcePolicy(CompositionDropShadowSourcePolicy::InheritFromVisualContent)?;
-        layer.SetShadow(&ds)?;
-        root.Children()?.InsertAtTop(&layer)?;
+        ds.SetMask(&mask)?;
+        shade.SetShadow(&ds)?;
+        root.Children()?.InsertAtTop(&shade)?;
         // Vidrio
         let body = c.CreateContainerVisual()?;
         let geo = c.CreateRoundedRectangleGeometry()?;
@@ -66,7 +68,7 @@ impl Glass {
         body.Children()?.InsertAtTop(&back)?;
         body.Children()?.InsertAtTop(&tint)?;
         root.Children()?.InsertAtTop(&body)?;
-        Ok(Glass { hwnd, _t: t, root, body, back, tint, tint_brush, geo, sh_geo, shape, layer })
+        Ok(Glass { hwnd, _t: t, root, body, back, tint, tint_brush, geo, sh_geo, shape, surf, shade })
     } }
     /// Tinte oscuro mezclado con el color dominante del fondo.
     pub fn tint(&self, c: Rgb) {
@@ -84,7 +86,8 @@ impl Glass {
             self.geo.SetSize(sz)?;
             self.geo.SetCornerRadius(rr)?;
             let full = Vector2 { X: x + w + MARGIN as f32, Y: y + h + MARGIN as f32 };
-            self.layer.SetSize(full)?;
+            self.shade.SetSize(full)?;
+            self.surf.SetSourceSize(full)?;
             self.shape.SetSize(full)?;
             self.sh_geo.SetOffset(Vector2 { X: x + 1.0, Y: y + 1.0 })?;
             self.sh_geo.SetSize(Vector2 { X: w - 2.0, Y: h - 2.0 })?;
@@ -93,7 +96,7 @@ impl Glass {
         let _ = go();
     }
     /// Sin sombra propia: para ir detrás de una ventana que ya tiene la suya.
-    pub fn flat(&self) { let _ = self.layer.SetOpacity(0.0); }
+    pub fn flat(&self) { let _ = self.shade.SetIsVisible(false); }
     pub fn opacity(&self, a: f32) { let _ = self.root.SetOpacity(a); }
 }
 impl Drop for Glass { fn drop(&mut self) { unsafe { let _ = DestroyWindow(self.hwnd); } } }

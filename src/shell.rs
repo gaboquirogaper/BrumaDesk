@@ -105,6 +105,16 @@ pub fn target(path: &str) -> String { unsafe {
     };
     go().unwrap_or_default()
 } }
+/// Crea (o reemplaza) un acceso directo a este programa.
+pub fn make_link(lnk: &str, exe: &std::path::Path) -> Result<()> { unsafe {
+    let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+    let e = HSTRING::from(exe);
+    l.SetPath(&e)?;
+    if let Some(d) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(d))? }
+    l.SetIconLocation(&e, 0)?;
+    l.SetDescription(w!("Dock, cajas y widgets de vidrio"))?;
+    l.cast::<IPersistFile>()?.Save(&HSTRING::from(lnk), true)
+} }
 pub fn file_name(p: &str) -> &str { p.rsplit(['\\', '/']).next().unwrap_or(p) }
 pub fn same_app(pin: &str, win: &str) -> bool { !pin.is_empty() && (pin == win || file_name(pin) == file_name(win)) }
 
