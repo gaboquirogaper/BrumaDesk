@@ -3,7 +3,7 @@ use super::*;
 
 pub const SETTINGS: isize = -8;
 const W: f32 = 420.0;
-const HT: f32 = 590.0;
+const HT: f32 = 654.0;
 /// Título, mínimo, máximo, paso y si se muestra como porcentaje.
 const ROWS: [(&str, f32, f32, f32, bool); 7] = [
     ("Tamaño del dock", 20.0, 64.0, 1.0, false),
@@ -20,6 +20,9 @@ const ICONS_OFF: usize = 8;
 const RESET: usize = 9;
 const DONE_B: usize = 10;
 const CLOSE: usize = 11;
+/// Primer cuadro de tema.
+const THEME: usize = 12;
+const LAST: usize = THEME + theme::THEMES.len() - 1;
 enum Drag { Row(usize), Move(i32, i32) }
 pub struct Settings { pub hwnd: HWND, glass: Glass, hover: Option<usize>, drag: Option<Drag>, x: i32, y: i32, from: (f32, Vec<(isize, f32, f32)>) }
 
@@ -30,14 +33,15 @@ impl Settings {
 }
 fn spot(i: usize) -> windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F {
     match i {
-        0..N => rc(20.0, 58.0 + i as f32 * 54.0, W - 40.0, 48.0),
-        FIXED | ICONS_OFF => rc(12.0, 442.0 + (i - FIXED) as f32 * 40.0, W - 24.0, 38.0),
-        RESET => rc(20.0, 534.0, 184.0, 40.0),
-        DONE_B => rc(216.0, 534.0, 184.0, 40.0),
+        0..N => rc(20.0, 122.0 + i as f32 * 54.0, W - 40.0, 48.0),
+        FIXED | ICONS_OFF => rc(12.0, 506.0 + (i - FIXED) as f32 * 40.0, W - 24.0, 38.0),
+        RESET => rc(20.0, 598.0, 184.0, 40.0),
+        DONE_B => rc(216.0, 598.0, 184.0, 40.0),
+        THEME..=LAST => rc(20.0 + (i - THEME) as f32 * 77.5, 52.0, 70.0, 58.0),
         _ => rc(W - 44.0, 12.0, 32.0, 32.0),
     }
 }
-fn at(x: f32, y: f32) -> Option<usize> { (0..=CLOSE).find(|&i| { let r = spot(i); x >= r.left && x < r.right && y >= r.top && y < r.bottom }) }
+fn at(x: f32, y: f32) -> Option<usize> { (0..=LAST).find(|&i| { let r = spot(i); x >= r.left && x < r.right && y >= r.top && y < r.bottom }) }
 fn snap(v: f32, i: usize) -> f32 { let (_, lo, hi, step, _) = ROWS[i]; (((v / step).round() * step * 100.0).round() / 100.0).clamp(lo, hi) }
 /// Valor del deslizador para una posición horizontal, ajustado al paso.
 fn value(i: usize, x: f32) -> f32 {
@@ -74,11 +78,21 @@ impl App {
         let g = &mut self.g;
         if !g.begin(pw, ph) { return }
         let all = rc(0.0, 0.0, W, HT);
-        g.fill(all, 20.0, [0.03, 0.035, 0.05], 0.42);
-        g.rim(all, 20.0);
+        let rad = g.rad;
+        g.fill(all, rad, VEIL, 0.42);
+        g.rim(all, rad);
         g.text("Ajustes de Bruma", rc(20.0, 12.0, 300.0, 32.0), 17.0, 600, Al::L, WHITE, 0.97);
         if s.hover == Some(CLOSE) { g.fill(spot(CLOSE), 9.0, WHITE, 0.14) }
         g.text("\u{E8BB}", spot(CLOSE), 11.0, ICONS, Al::C, WHITE, 0.85);
+        for (k, t) in theme::THEMES.iter().enumerate() {
+            let (r, sel) = (spot(THEME + k), self.cfg.theme == t.id);
+            let b = rc(r.left, r.top, 70.0, 36.0);
+            g.fill(b, 10.0, t.glass.unwrap_or(self.base), if t.glass.is_some() { 1.0 } else { 0.4 });
+            g.fill(rc(r.left + 10.0, r.top + 10.0, 26.0, 3.5), 1.7, if t.id == "nieve" { t.ink } else { PAPER }, 0.95);
+            g.fill(rc(r.left + 10.0, r.top + 19.0, 16.0, 7.0), 3.5, t.accent.unwrap_or(self.base), 1.0);
+            g.frame(b, 10.0, if sel { 2.6 } else { 1.0 }, if sel { ac } else { WHITE }, if sel { 1.0 } else if s.hover == Some(THEME + k) { 0.6 } else { 0.25 });
+            g.text(t.name, rc(r.left, r.top + 38.0, 70.0, 18.0), 12.0, if sel { 600 } else { 400 }, Al::C, WHITE, if sel { 0.97 } else { 0.8 });
+        }
         for (i, (name, lo, hi, _, pct)) in ROWS.iter().enumerate() {
             let r = spot(i);
             let on = s.hover == Some(i) || matches!(s.drag, Some(Drag::Row(k)) if k == i);
@@ -101,7 +115,7 @@ impl App {
             g.text(name, rc(r.left + 8.0, r.top, 310.0, 38.0), 13.0, 600, Al::L, WHITE, 0.94);
             let x = r.right - 48.0;
             g.fill(rc(x, r.top + 8.0, 40.0, 22.0), 11.0, if on { ac } else { WHITE }, if on { 1.0 } else { 0.2 });
-            g.fill(rc(if on { x + 21.0 } else { x + 3.0 }, r.top + 11.0, 16.0, 16.0), 8.0, WHITE, 1.0);
+            g.fill(rc(if on { x + 21.0 } else { x + 3.0 }, r.top + 11.0, 16.0, 16.0), 8.0, PAPER, 1.0);
         }
         for (i, name) in [(RESET, "Restablecer tamaños"), (DONE_B, "Listo")] {
             g.fill(spot(i), 12.0, WHITE, if s.hover == Some(i) { 0.2 } else { 0.09 });
@@ -109,7 +123,7 @@ impl App {
         }
         g.end(s.hwnd, s.x, s.y, 1.0);
         let m = MARGIN as f32;
-        s.glass.panel(m, m, pw as f32, ph as f32, 20.0 * sc);
+        s.glass.panel(m, m, pw as f32, ph as f32, rad * sc);
         unsafe { let _ = SetWindowPos(s.glass.hwnd, None, s.x - MARGIN, s.y - MARGIN, pw + 2 * MARGIN, ph + 2 * MARGIN, SWP_NOZORDER | SWP_NOACTIVATE); }
     }
     /// Recuerda dónde están los widgets, para escalar el grupo sin que se pisen entre sí.
@@ -197,6 +211,7 @@ pub unsafe fn settings_proc(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM, 
                 Some(FIXED) => { a.cfg.dock_fixed = !a.cfg.dock_fixed; a.save(); a.paint_settings() }
                 Some(ICONS_OFF) => { a.cfg.hide_icons = !a.cfg.hide_icons; a.redeal(); a.save(); a.paint_settings() }
                 Some(RESET) => { a.mark(); let d = Config::default(); for (i, v) in [d.icon, d.zoom, d.bar_k, d.box_icon, d.widget_k, d.clear, 0.18].into_iter().enumerate() { a.set(i, v); a.commit(i) } }
+                Some(i @ THEME..=LAST) => a.set_theme(theme::THEMES[i - THEME].id),
                 Some(DONE_B | CLOSE) => a.close_settings(),
                 _ => {}
             }
@@ -225,7 +240,7 @@ mod tests {
             let (r, (_, lo, hi, ..)) = (spot(i), ROWS[i]);
             assert!((value(i, r.left - 50.0) - lo).abs() < 0.001 && (value(i, r.right + 50.0) - hi).abs() < 0.001);
         }
-        assert_eq!(at(30.0, 70.0), Some(0));
+        assert_eq!(at(30.0, 130.0), Some(0));
         assert_eq!(at(200.0, 20.0), None);
     }
 }

@@ -2,7 +2,7 @@
 
 <p align="center"><b>A glass dock, folder boxes, widgets and top bar for Windows 11.</b><br>Written in Rust, with no embedded browser. Uses 20 to 30 MB of memory.</p>
 
-<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.1/BrumaDesk-0.1.1-windows-x64.zip"><img src="docs/download.svg" alt="Download BrumaDesk 0.1.1 for Windows 11" height="48"></a></p>
+<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.0/BrumaDesk-0.2.0-windows-x64.zip"><img src="docs/download.svg" alt="Download BrumaDesk 0.2.0 for Windows 11" height="48"></a></p>
 
 <p align="center"><a href="README.md">Español</a> · <b>English</b></p>
 
@@ -36,11 +36,15 @@ Sizes and transparency change as you drag.
 - **Boxes** that show folders on the desktop. Bruma never moves, renames or deletes your files.
 - **Loose files:** choose what stays in the box and what sits on the wallpaper.
 - **Blurred glass** behind File Explorer windows.
-- **Widgets** for clock, calendar and system.
+- **Workspaces:** each with its own folders, apps, widgets and theme. Switch and customize them from the top bar.
+- **Quick view:** pick a file in a box and press the space bar to see photos, videos, PDFs or text. Arrow keys go to the next one.
+- **Window overview** with `Ctrl+Alt+V` or from the dock.
+- **Five themes**, plus cover art and waves for the music playing.
+- **Widgets** for clock, calendar, system and weather (off by default).
 - **Your wallpaper is left alone:** the accent colour comes from it.
 
 ## Install
-1. [Download the .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.1.1/BrumaDesk-0.1.1-windows-x64.zip) and extract everything to a folder of your own.
+1. [Download the .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.0/BrumaDesk-0.2.0-windows-x64.zip) and extract everything to a folder of your own.
 2. Run `Bruma.exe`. No installer or admin rights needed.
 3. The first run asks whether to open it when Windows starts, and adds **BrumaDesk** to the Start menu.
 
@@ -61,7 +65,7 @@ The program ends up at `target\release\bruma.exe`.
 First version, tested on a single Windows 11 Pro PC with one monitor. Multiple monitors and full-screen games are untested.
 
 ## Privacy
-Bruma sends no data. Next to the executable it stores your settings (`bruma.ini`) and the names, paths and dates of your files for search (`bruma-indice.txt`). Do not share those two files.
+Bruma sends no data unless you turn on the weather widget: it then asks [Open-Meteo](https://open-meteo.com) for the city you type and its forecast every 30 minutes. Next to the executable it stores your settings (`bruma.ini`) and the names, paths and dates of your files for search (`bruma-indice.txt`). Do not share those two files.
 
 ## Credits
 Design ideas: Atrium Desktop, Azr and DeskBox. No code was copied from any of them. The images show a demo desktop with a wallpaper generated in code.

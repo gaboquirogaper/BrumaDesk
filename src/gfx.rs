@@ -13,7 +13,14 @@ use windows_numerics::{Matrix3x2, Vector2};
 pub type Rgb = [f32; 3];
 /// "Grosor" especial: usa la fuente de iconos de Windows 11.
 pub const ICONS: i32 = 1;
+/// Color del texto y los trazos. En un tema claro se dibuja con la tinta oscura del tema.
 pub const WHITE: Rgb = [1.0, 1.0, 1.0];
+/// Blanco de verdad, para lo que no depende del tema.
+pub const PAPER: Rgb = [0.996, 0.996, 0.996];
+/// Velo que da contraste bajo el texto. Cada tema tiene el suyo.
+pub const VEIL: Rgb = [0.03, 0.035, 0.05];
+/// Color legible encima del acento.
+pub fn on(c: Rgb) -> Rgb { if c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 0.5 { [0.03, 0.04, 0.07] } else { PAPER } }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Al { L, C, R }
 pub fn rc(x: f32, y: f32, w: f32, h: f32) -> D2D_RECT_F { D2D_RECT_F { left: x, top: y, right: x + w, bottom: y + h } }
@@ -40,6 +47,9 @@ impl Canvas {
     } }
 }
 pub struct Gfx {
+    ink: Rgb, veil: Rgb,
+    /// Redondeo de los paneles.
+    pub rad: f32,
     dw: IDWriteFactory, rt: ID2D1DCRenderTarget, brush: ID2D1SolidColorBrush, wide: Canvas, tall: Canvas, dc: HDC, cur: (i32, i32),
     pub scale: f32, fonts: HashMap<(u32, i32, Al), IDWriteTextFormat>,
 }
@@ -53,7 +63,7 @@ impl Gfx {
             dpiX: 96.0, dpiY: 96.0, ..Default::default() })?;
         rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         let brush = rt.CreateSolidColorBrush(&D2D1_COLOR_F { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, None)?;
-        Ok(Gfx { dw, rt, brush, wide: Canvas::new(), tall: Canvas::new(), dc: HDC::default(), cur: (0, 0), scale, fonts: HashMap::new() })
+        Ok(Gfx { ink: WHITE, veil: VEIL, rad: 20.0, dw, rt, brush, wide: Canvas::new(), tall: Canvas::new(), dc: HDC::default(), cur: (0, 0), scale, fonts: HashMap::new() })
     } }
     pub fn begin(&mut self, w: i32, h: i32) -> bool { unsafe {
         // Barras y paneles van en lienzos distintos: uno común mediría el ancho de la barra por el alto de la caja más alta.
@@ -72,7 +82,9 @@ impl Gfx {
         let bl = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (alpha.clamp(0.0, 1.0) * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
         let _ = UpdateLayeredWindow(hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: self.cur.0, cy: self.cur.1 }), Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&bl), ULW_ALPHA);
     } }
-    fn col(&self, c: Rgb, a: f32) { unsafe { self.brush.SetColor(&D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a }) } }
+    pub fn skin(&mut self, t: &crate::theme::Theme) { (self.ink, self.veil, self.rad) = (t.ink, t.veil, t.rad) }
+    pub fn light(&self) -> bool { self.ink != WHITE }
+    fn col(&self, c: Rgb, a: f32) { unsafe { let c = if c == WHITE { self.ink } else if c == VEIL { self.veil } else { c }; self.brush.SetColor(&D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a }) } }
     pub fn fill(&self, r: D2D_RECT_F, rad: f32, c: Rgb, a: f32) { unsafe {
         self.col(c, a);
         self.rt.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r, radiusX: rad, radiusY: rad }, &self.brush)
@@ -105,7 +117,8 @@ impl Gfx {
     } }
     pub fn text(&mut self, s: &str, r: D2D_RECT_F, size: f32, weight: i32, al: Al, c: Rgb, a: f32) { unsafe {
         let Some(f) = self.font(size, weight, al) else { return };
-        self.col(c, a);
+        // La tinta oscura sobre vidrio claro necesita más cuerpo para leerse igual.
+        self.col(c, if c == WHITE && self.light() { a + (1.0 - a) * 0.5 } else { a });
         let u: Vec<u16> = s.encode_utf16().collect();
         self.rt.DrawText(&u, &f, &r, &self.brush, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
     } }
@@ -135,6 +148,25 @@ impl Gfx {
         let k = s / z.width.max(z.height).max(1.0);
         let (w, h) = (z.width * k, z.height * k);
         self.rt.DrawBitmap(b, Some(&rc(x + (s - w) / 2.0, y + (s - h) / 2.0, w, h)), a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+    } }
+    /// Marco redondeado de un solo color.
+    pub fn frame(&self, r: D2D_RECT_F, rad: f32, w: f32, c: Rgb, a: f32) { unsafe {
+        self.col(c, a);
+        self.rt.DrawRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r, radiusX: rad, radiusY: rad }, &self.brush, w, None)
+    } }
+    /// Imagen con esquinas redondeadas, centrada. `full` llena el cuadro; si no, se ve completa.
+    pub fn cover(&self, b: &ID2D1Bitmap, r: D2D_RECT_F, rad: f32, full: bool) { unsafe {
+        let z = b.GetSize();
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        let (kx, ky) = (w / z.width.max(1.0), h / z.height.max(1.0));
+        let k = if full { kx.max(ky) } else { kx.min(ky) };
+        let (iw, ih) = (z.width * k, z.height * k);
+        let (x, y) = (r.left + (w - iw) / 2.0, r.top + (h - ih) / 2.0);
+        let Ok(q) = self.rt.CreateBitmapBrush(b, None, None) else { return };
+        q.SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        q.SetTransform(&Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: x, M32: y });
+        let r = if full { r } else { rc(x, y, iw, ih) };
+        self.rt.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r, radiusX: rad, radiusY: rad }, &q);
     } }
     pub fn clip(&self, r: D2D_RECT_F) { unsafe { self.rt.PushAxisAlignedClip(&r, D2D1_ANTIALIAS_MODE_ALIASED) } }
     pub fn unclip(&self) { unsafe { self.rt.PopAxisAlignedClip() } }

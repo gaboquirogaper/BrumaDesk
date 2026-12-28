@@ -37,6 +37,14 @@ pub unsafe fn act(a: &mut App, k: u32, w: usize, l: isize) {
         0 => if a.settings.is_some() { a.close_settings() } else { a.open_settings() },
         1 => a.toggle_search(),
         2 => a.toggle_center(),
+        6 => a.toggle_spaces(),
+        7 => a.edit_space(false),
+        8 => a.set_theme(theme::THEMES[w % 5].id),
+        9 => { let id = a.panels.iter().find(|p| matches!(p.kind, Kind::Box(_))).map(|p| p.id); if let Some(id) = id { a.choose(id, w); a.quick_look() } }
+        10 => a.new_space(),
+        11 => a.go_space(w),
+        12 => a.open_city(),
+        13 => a.toggle_over(),
         _ => {
             let p = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             let item = |i: &Panel| match &i.kind { Kind::Box(b) => b.items.get(w).map(|t| t.path.clone()), _ => None };

@@ -27,7 +27,7 @@ impl App {
             if self.behind.iter().any(|b| b.h == h) { continue }
             let Ok(glass) = Glass::new(&self.comp, w!("BrumaVidrio"), false) else { continue };
             glass.flat();
-            glass.tint(self.accent);
+            glass.plain(self.base);
             self.behind.push(Behind { h, glass, rect: (0, 0, 0, 0), shown: false });
         }
         // Solo se escuchan los movimientos mientras hay carpetas abiertas.
@@ -58,12 +58,13 @@ impl App {
         }
     } }
     pub fn retint(&mut self) {
-        glass::TINT.store(((1.0 - self.cfg.clear) * 255.0).round() as u8, Relaxed);
+        glass::skin(theme::get(&self.cfg.theme), self.cfg.clear);
         let c = self.accent;
         for p in &self.panels { if let Some(g) = &p.glass { g.tint(c) } }
-        for b in &self.behind { b.glass.tint(c) }
+        for b in &self.behind { b.glass.plain(self.base) }
         if let Some(d) = &self.dock { d.glass.tint(c) }
         if let Some(b) = &self.bar { b.glass.tint(c) }
+        if let Some(p) = &self.spaces { p.tint(c) }
         if let Some(s) = &self.settings { s.tint(c) }
     }
 
@@ -86,6 +87,11 @@ impl App {
             self.add_panel(Kind::Loose(Item { name, path: l.path, icon: None, asked: false }), l.x, l.y, w, h);
         }
     }
+    /// Con varios espacios, los iconos del fondo no vuelven a aparecer al pasar a uno que no muestra el escritorio.
+    pub fn veil_desktop(&self) -> bool {
+        let d = known(&FOLDERID_Desktop);
+        self.own_desktop() || (self.cfg.hide_icons && self.guard.is_some() && self.cfg.spaces.iter().any(|s| s.boxes.iter().any(|b| b.path.eq_ignore_ascii_case(&d))))
+    }
     /// Vuelve a repartir los archivos entre la caja y el escritorio.
     pub fn redeal(&mut self) {
         if !DEMO { self.sync_icons() }
@@ -93,6 +99,64 @@ impl App {
         if let Some(i) = self.desk_box() { self.reload(i) }
     }
     pub fn unloose(&mut self, path: &str) { self.cfg.loose.retain(|l| l.path != path); self.redeal(); self.save() }
+}
+
+// ───────── Elegir un archivo y mirarlo ─────────
+impl App {
+    fn repaint_panel(&mut self, id: isize) { if let Some(i) = self.index(id) { self.paint(i) } }
+    pub fn unpick(&mut self) { if let Some((id, _)) = self.pick.take() { self.repaint_panel(id) } }
+    /// Marca un archivo y, si hace falta, desplaza la caja para que se vea.
+    pub fn select(&mut self, id: isize, k: usize) {
+        self.unpick();
+        self.pick = Some((id, k));
+        let ic = self.cfg.box_icon;
+        if let Some(p) = self.panels.iter_mut().find(|p| p.id == id) {
+            if let Kind::Box(b) = &mut p.kind {
+                let (cols, _, ch) = cells(b.list, p.w, ic);
+                let (top, room) = ((k / cols) as f32 * ch, p.h - HEAD - 14.0);
+                b.scroll = b.scroll.min(top).max(top + ch - room);
+            }
+        }
+        self.repaint_panel(id);
+    }
+    /// Clic en un archivo: queda elegido y el teclado pasa a Bruma.
+    pub fn choose(&mut self, id: isize, k: usize) {
+        self.select(id, k);
+        if !DEMO { unsafe { let _ = SetForegroundWindow(self.ctrl); let _ = SetFocus(Some(self.ctrl)); } }
+    }
+    fn path_at(&self, id: isize, k: usize) -> Option<String> {
+        match &self.panels[self.index(id)?].kind { Kind::Box(b) => b.items.get(k).map(|t| t.path.clone()), Kind::Loose(t) => Some(t.path.clone()), _ => None }
+    }
+    /// Los archivos que se recorren con las flechas: los de la misma caja, o todos los sueltos.
+    fn group(&self, id: isize) -> Vec<(isize, usize)> {
+        match self.index(id).map(|i| &self.panels[i].kind) {
+            Some(Kind::Box(b)) => (0..b.items.len()).map(|k| (id, k)).collect(),
+            Some(Kind::Loose(_)) => self.panels.iter().filter(|p| matches!(p.kind, Kind::Loose(_))).map(|p| (p.id, 0)).collect(),
+            _ => vec![],
+        }
+    }
+    pub fn quick_look(&mut self) {
+        let Some(at) = self.pick else { return };
+        if self.view.as_mut().is_some_and(|v| matches!(v.try_wait(), Ok(None))) { return }
+        self.shown = self.group(at.0);
+        let Some(n) = self.shown.iter().position(|x| *x == at) else { return };
+        let paths: Vec<String> = self.shown.iter().filter_map(|&(i, k)| self.path_at(i, k)).collect();
+        self.view = vista::open(&paths, n, self.accent);
+    }
+    pub fn pick_key(&mut self, key: VIRTUAL_KEY, again: bool) {
+        let Some((id, k)) = self.pick else { return };
+        let v = self.group(id);
+        let Some(n) = v.iter().position(|x| *x == (id, k)) else { self.unpick(); return };
+        let cols = match self.index(id).map(|i| &self.panels[i]) { Some(Panel { kind: Kind::Box(b), w, .. }) => cells(b.list, *w, self.cfg.box_icon).0, _ => 1 } as isize;
+        let step = match key {
+            VK_SPACE => { if !again { self.quick_look() } return }
+            VK_RETURN => { if let (false, Some(p)) = (again, self.path_at(id, k)) { shell::open(&p) } return }
+            VK_ESCAPE => { self.unpick(); return }
+            VK_LEFT => -1, VK_RIGHT => 1, VK_UP => -cols, VK_DOWN => cols,
+            _ => return,
+        };
+        if let Some(&(i, k)) = usize::try_from(n as isize + step).ok().and_then(|n| v.get(n)) { self.select(i, k) }
+    }
 }
 
 /// ¿El cursor está sobre el fondo del escritorio o sobre un panel de Bruma?

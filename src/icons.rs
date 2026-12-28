@@ -1,6 +1,6 @@
 //! Iconos y miniaturas en un proceso aparte. Windows carga ahí sus lectores de PDF, fotos y video,
 //! y esa memoria se devuelve entera cuando el ayudante se cierra.
-use crate::shell::{self, Pixels};
+use crate::shell::Pixels;
 use std::io::{Read, Result, Write};
 use std::process::{Child, Command, Stdio};
 
@@ -34,7 +34,7 @@ pub fn serve(r: &mut impl Read, w: &mut impl Write, get: impl Fn(&str, i32, bool
         w.flush()?;
     }
 }
-pub fn helper() { let _ = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), shell::icon); }
+pub fn helper() { let _ = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), crate::picture::fetch); }
 
 /// Lado de Bruma: abre el ayudante cuando hace falta.
 #[derive(Default)]

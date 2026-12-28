@@ -13,11 +13,18 @@ mod gfx;
 mod glass;
 mod icons;
 mod layout;
+mod over;
+mod picture;
 mod search;
 mod settings;
 mod shell;
+mod spaces;
 mod status;
 mod system;
+mod theme;
+mod vista;
+mod wave;
+mod weather;
 
 use config::*;
 use gfx::*;
@@ -55,6 +62,9 @@ const M_STATUS: u32 = WM_APP + 8;
 const M_MOVE: u32 = WM_APP + 9;
 const M_DRAG: u32 = WM_APP + 10;
 const M_HELLO: u32 = WM_APP + 11;
+const M_PICK: u32 = WM_APP + 12;
+const M_SKY: u32 = WM_APP + 13;
+const CONTROL: PCWSTR = if DEMO { w!("BrumaDemoControl") } else { w!("BrumaControl") };
 const M_FS: u32 = WM_APP + 100;
 const DOCK: isize = 1;
 const HEAD: f32 = 42.0;
@@ -65,7 +75,7 @@ const DAYS: [&str; 7] = ["domingo", "lunes", "martes", "miércoles", "jueves", "
 
 struct Item { name: String, path: String, icon: Option<ID2D1Bitmap>, asked: bool }
 struct BoxData { title: String, path: String, list: bool, folded: bool, full_h: f32, items: Vec<Item>, scroll: f32, reg: u32 }
-enum Kind { Clock, Calendar(i32), System, Box(BoxData), Loose(Item) }
+enum Kind { Clock, Calendar(i32), System, Weather, Box(BoxData), Loose(Item) }
 struct Panel { id: isize, kind: Kind, hwnd: HWND, glass: Option<Glass>, x: f32, y: f32, w: f32, h: f32, hover: i32, drag: Option<(bool, f32, f32)> }
 struct App1 { path: String, name: String, exe: String, pinned: bool, sep: bool, icon: Option<ID2D1Bitmap>, color: Rgb, wins: Vec<isize>, hop: f32 }
 struct Dock { hwnd: HWND, glass: Glass, items: Vec<App1>, w: f32, h: f32, mouse: f32, amp: f32, inside: bool, vis: f32, show: bool, full: bool, down: Option<(usize, f32, bool)>, hover: Option<usize>, near: u32 }
@@ -79,6 +89,10 @@ struct App {
     finder: Option<finder::Finder>, queries: mpsc::Sender<(u32, String)>, key_ok: bool, indexer: Option<std::process::Child>,
     behind: Vec<desk::Behind>, hooks: Vec<(u32, HWINEVENTHOOK)>, press: Option<(isize, i32, f32, f32)>,
     bar: Option<bar::Bar>, center: Option<bar::Center>, settings: Option<settings::Settings>, status: status::Status, cmd: mpsc::Sender<status::Cmd>, guard: Option<std::process::Child>, peek: Option<std::time::Instant>,
+    /// Color sacado del fondo de pantalla; `accent` es el que manda el tema.
+    base: Rgb, wave: wave::Wave, sky: weather::Sky, over: Option<over::Over>, spaces: Option<spaces::Panel2>, editing: bool,
+    /// Archivo elegido con un clic, y los que recorre la vista rápida.
+    pick: Option<(isize, usize)>, shown: Vec<(isize, usize)>, view: Option<std::process::Child>,
 }
 struct Global(UnsafeCell<Option<App>>);
 unsafe impl Sync for Global {}
@@ -100,6 +114,8 @@ fn main() {
             if let Some(h) = other { let _ = PostMessageW(Some(h), M_INDEX, WPARAM(0), LPARAM(0)); }
             return;
         }
+        if has("--clima") || has("--ciudad") { weather::helper(&args); return }
+        if has("--vista") { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); let _ = vista::run(); return }
         if has("--iconos") {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             icons::helper();
@@ -110,6 +126,7 @@ fn main() {
             if let (Some(p), Some(h)) = (shell::pick(folder), other) {
                 let u: Vec<u16> = p.encode_utf16().collect();
                 let c = COPYDATASTRUCT { dwData: if folder { 1 } else { 2 }, cbData: (u.len() * 2) as u32, lpData: u.as_ptr() as _ };
+                let _ = AllowSetForegroundWindow(u32::MAX);
                 SendMessageW(h, WM_COPYDATA, None, Some(LPARAM(&c as *const _ as isize)));
             }
             return;
@@ -127,7 +144,7 @@ unsafe fn run() -> Result<()> {
         if let Some(f) = GetProcAddress(ux, PCSTR(135 as _)) { let f: extern "system" fn(i32) -> i32 = std::mem::transmute(f); f(1); }
     }
     let inst: HINSTANCE = GetModuleHandleW(None)?.into();
-    let control = if DEMO { w!("BrumaDemoControl") } else { w!("BrumaControl") };
+    let control = CONTROL;
     for (name, p) in [(control, ctrl_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (w!("BrumaPanel"), panel_proc), (w!("BrumaVidrio"), plain_proc)] {
         RegisterClassW(&WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(p), hInstance: inst, lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() });
     }
@@ -163,7 +180,8 @@ unsafe fn run() -> Result<()> {
     let work = work_area();
     let scale = GetDpiForSystem() as f32 / 96.0;
     first_run(&mut cfg, work, scale);
-    let a = App { ctrl, g: Gfx::new(scale)?, comp: Comp::new()?, cfg, panels: vec![], dock: None, jobs: tx, accent: shell::desktop_color().unwrap_or([0.45, 0.72, 1.0]), work, next: 2,
+    let base = shell::desktop_color().unwrap_or([0.45, 0.72, 1.0]);
+    let a = App { ctrl, base, wave: Default::default(), sky: Default::default(), over: None, spaces: None, editing: false, pick: None, shown: vec![], view: None, g: Gfx::new(scale)?, comp: Comp::new()?, cfg, panels: vec![], dock: None, jobs: tx, accent: base, work, next: 2,
         minute: 99, cpu: 0.0, times: (0, 0), names: HashMap::new(), fg: 0, raised: false, taskbar_msg: RegisterWindowMessageW(w!("TaskbarCreated")), dirty: vec![], ticks: 0, anim: false, finder: None, queries: qtx, key_ok: false, indexer: None,
         behind: vec![], hooks: vec![], press: None,
         bar: None, center: None, settings: None, status: Default::default(), cmd: status::start(ch, M_STATUS), guard: None, peek: None };
@@ -171,10 +189,11 @@ unsafe fn run() -> Result<()> {
     let a = app().unwrap();
     if !DEMO { a.start_guard() }
     #[cfg(feature = "demo")]
-    { a.status = demo::status() }
-    a.retint();
+    { a.status = demo::status(); a.sky.now = Some(weather::demo()) }
+    a.skin();
     if a.cfg.bar { a.bar_on(); a.work = work_area() }
     a.build();
+    if DEMO { a.song_changed(); a.paint_bar() }
     if !DEMO { a.tray(NIM_ADD) }
     a.tick();
     a.save();
@@ -209,7 +228,8 @@ fn first_run(c: &mut Config, work: RECT, s: f32) {
         c.pins.extend(v);
         c.pins.extend(shell::store_pins());
     }
-    if c.widgets.is_empty() {
+    let new = c.widgets.is_empty();
+    if new {
         for (k, y) in [("reloj", 40.0), ("calendario", 180.0), ("sistema", 460.0)] { c.widgets.push(WidgetCfg { kind: k.into(), x: right, y, on: true }) }
         if c.boxes.is_empty() {
             for (t, id, y, list) in [("Escritorio", &FOLDERID_Desktop, 40.0, false), ("Descargas", &FOLDERID_Downloads, 340.0, true)] {
@@ -217,6 +237,8 @@ fn first_run(c: &mut Config, work: RECT, s: f32) {
             }
         }
     }
+    // El clima usa internet: siempre empieza apagado.
+    if !c.widgets.iter().any(|w| w.kind == "clima") { c.widgets.push(WidgetCfg { kind: "clima".into(), x: right, y: 620.0, on: false }) }
 }
 
 impl App {
@@ -240,7 +262,7 @@ impl App {
         for g in self.panels.iter().filter_map(|p| p.glass.as_ref()) { let _ = SetWindowPos(g.hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     } }
     fn add_widget(&mut self, w: &WidgetCfg) {
-        let k = match w.kind.as_str() { "reloj" => Kind::Clock, "calendario" => Kind::Calendar(0), "sistema" => Kind::System, _ => return };
+        let k = match w.kind.as_str() { "reloj" => Kind::Clock, "calendario" => Kind::Calendar(0), "sistema" => Kind::System, "clima" => Kind::Weather, _ => return };
         let (z, h) = (self.cfg.widget_k, widget_h(&k));
         self.add_panel(k, w.x, w.y, 300.0 * z, h * z);
     }
@@ -279,7 +301,7 @@ impl App {
         let f = SWP_NOZORDER | SWP_NOACTIVATE;
         let Ok(mut d) = BeginDeferWindowPos(2) else { return };
         if let Some(g) = &p.glass {
-            g.panel(MARGIN as f32, MARGIN as f32, w as f32, h as f32, 20.0 * s * self.zoom(i));
+            g.panel(MARGIN as f32, MARGIN as f32, w as f32, h as f32, self.g.rad * s * self.zoom(i));
             let Ok(n) = DeferWindowPos(d, g.hwnd, None, x - MARGIN, y - MARGIN, w + 2 * MARGIN, h + 2 * MARGIN, f) else { return };
             d = n;
         }
@@ -297,12 +319,14 @@ impl App {
         self.g.scale = real * z;
         if !self.g.begin(w, h) { self.g.scale = real; return }
         let (ac, s, ic) = (self.accent, self.g.scale, self.cfg.box_icon);
+        let pick = self.pick;
         let mut ask = vec![];
         let p = &mut self.panels[i];
         let g = &mut self.g;
         let all = rc(0.0, 0.0, w as f32 / s, h as f32 / s);
-        g.fill(all, 20.0, WHITE, 0.012); // Casi invisible, pero hace que el panel reciba clics.
-        if p.glass.is_some() { g.rim(all, 20.0) } else if p.hover >= 0 { g.fill(all, 11.0, WHITE, 0.13) }
+        let rad = g.rad;
+        g.fill(all, rad, WHITE, 0.012); // Casi invisible, pero hace que el panel reciba clics.
+        if p.glass.is_some() { g.rim(all, rad) } else if pick.is_some_and(|k| k.0 == p.id) { g.fill(all, 11.0, ac, 0.42) } else if p.hover >= 0 { g.fill(all, 11.0, PAPER, 0.13) }
         let t = unsafe { GetLocalTime() };
         match &mut p.kind {
             Kind::Clock => {
@@ -334,7 +358,7 @@ impl App {
                     let (cx, cy) = (18.0 + (n % 7) as f32 * cw, 66.0 + (n / 7) as f32 * 31.0);
                     let today = *off == 0 && d == t.wDay as i32;
                     if today { g.fill(rc(cx + cw / 2.0 - 14.0, cy + 1.0, 28.0, 28.0), 9.0, ac, 0.95) }
-                    g.text(&d.to_string(), rc(cx, cy, cw, 30.0), 13.0, if today { 700 } else { 400 }, Al::C, if today { [0.03, 0.04, 0.07] } else { WHITE }, if n % 7 > 4 && !today { 0.55 } else { 0.92 });
+                    g.text(&d.to_string(), rc(cx, cy, cw, 30.0), 13.0, if today { 700 } else { 400 }, Al::C, if today { on(ac) } else { WHITE }, if n % 7 > 4 && !today { 0.55 } else { 0.92 });
                 }
             }
             Kind::System => {
@@ -358,10 +382,11 @@ impl App {
                 }
                 g.text(&format!("Bruma usa {:.1} MB", own.PrivateUsage as f64 / 1048576.0), rc(20.0, 107.0, 260.0, 20.0), 11.0, 400, Al::L, WHITE, 0.5);
             }
+            Kind::Weather => weather::paint(g, &self.sky, self.cfg.city.as_ref().map_or("", |c| &c.0)),
             Kind::Loose(it) => {
                 if !it.asked { it.asked = true; ask.push(it.path.clone()) }
                 if let Some(im) = &it.icon { g.image(im, (p.w - ic) / 2.0, 6.0, ic, 1.0) }
-                for (o, c, a) in [(1.0, [0.0; 3], 0.85), (0.0, WHITE, 1.0)] { g.text(&it.name, rc(3.0 + o * 0.6, ic + 11.0 + o, p.w - 6.0, 22.0), 12.0, 500, Al::C, c, a) }
+                for (o, c, a) in [(1.0, [0.0; 3], 0.85), (0.0, PAPER, 1.0)] { g.text(&it.name, rc(3.0 + o * 0.6, ic + 11.0 + o, p.w - 6.0, 22.0), 12.0, 500, Al::C, c, a) }
             }
             Kind::Box(b) => {
                 let w = p.w;
@@ -379,7 +404,8 @@ impl App {
                         let (x, y) = (10.0 + (k % cols) as f32 * cw, HEAD + 6.0 + (k / cols) as f32 * ch - b.scroll);
                         if y + ch < HEAD || y > p.h { continue }
                         if !it.asked { it.asked = true; ask.push(it.path.clone()) }
-                        if p.hover == k as i32 { g.fill(rc(x + 1.0, y + 1.0, cw - 2.0, ch - 2.0), 11.0, WHITE, 0.13) }
+                        if pick == Some((p.id, k)) { g.fill(rc(x + 1.0, y + 1.0, cw - 2.0, ch - 2.0), 11.0, ac, 0.34) }
+                        else if p.hover == k as i32 { g.fill(rc(x + 1.0, y + 1.0, cw - 2.0, ch - 2.0), 11.0, WHITE, 0.13) }
                         if b.list {
                             if let Some(im) = &it.icon { let q = ch - 10.0; g.image(im, x + 9.0, y + 5.0, q, 1.0) }
                             g.text(&it.name, rc(x + ch + 8.0, y, cw - ch - 18.0, ch), 12.5, 400, Al::L, WHITE, 0.92);
@@ -447,6 +473,7 @@ impl App {
         let (x, y) = (x / self.zoom(i), y / self.zoom(i));
         match &p.kind {
             Kind::Loose(_) => 0,
+            Kind::Weather if self.cfg.city.is_none() => 0,
             Kind::Calendar(_) if y < 40.0 => if x >= 252.0 { 2 } else if x >= 220.0 { 1 } else { -1 },
             Kind::Box(b) if y > HEAD && y < p.h - 8.0 => {
                 let (cols, cw, ch) = cells(b.list, p.w, self.cfg.box_icon);
@@ -464,11 +491,12 @@ impl App {
             let kind = match &p.kind {
                 Kind::Box(b) => { self.cfg.boxes.push(BoxCfg { x: p.x, y: p.y, w: p.w, h: b.full_h, list: b.list, folded: b.folded, title: b.title.clone(), path: b.path.clone() }); continue }
                 Kind::Loose(_) => continue,
-                Kind::Clock => "reloj", Kind::Calendar(_) => "calendario", Kind::System => "sistema",
+                Kind::Clock => "reloj", Kind::Calendar(_) => "calendario", Kind::System => "sistema", Kind::Weather => "clima",
             };
             if let Some(w) = self.cfg.widgets.iter_mut().find(|w| w.kind == kind) { w.x = p.x; w.y = p.y }
         }
         if let Some(d) = &self.dock { self.cfg.pins = d.items.iter().filter(|i| i.pinned).map(|i| i.path.clone()).collect() }
+        self.stash();
         self.cfg.save();
     }
     fn remove_panel(&mut self, i: usize) { unsafe {
@@ -489,7 +517,7 @@ impl App {
         glass.tint(self.accent);
         let Ok(hwnd) = self.window(DOCK, true) else { return };
         unsafe { DragAcceptFiles(hwnd, true) };
-        let mut items = vec![App1 { path: bar::START.into(), name: "Inicio".into(), exe: String::new(), pinned: false, sep: false, icon: None, color: WHITE, wins: vec![], hop: 0.0 }];
+        let mut items: Vec<App1> = [(bar::START, "Inicio"), (bar::WINS, "Ventanas")].map(|(p, n)| App1 { path: p.into(), name: n.into(), exe: String::new(), pinned: false, sep: false, icon: None, color: WHITE, wins: vec![], hop: 0.0 }).into();
         items.extend(self.cfg.pins.clone().iter().map(|p| self.entry(p, true)));
         items.push(App1 { path: String::new(), name: String::new(), exe: String::new(), pinned: false, sep: true, icon: None, color: WHITE, wins: vec![], hop: 0.0 });
         items.push(self.entry(TRASH, false));
@@ -526,7 +554,7 @@ impl App {
         let g = &mut self.g;
         if !g.begin(w, h) { return }
         let slide = (1.0 - d.vis) * 14.0;
-        let (px, bh, rad) = (7.0, base + 18.0, 17.0);
+        let (px, bh, rad) = (7.0, base + 18.0, g.rad * 0.85);
         let top = d.h - 6.0 - bh + slide;
         let bar = rc(bx - px, top, bw + 2.0 * px, bh);
         g.fill(bar, rad, WHITE, 0.012);
@@ -541,6 +569,13 @@ impl App {
             if it.path == bar::START {
                 let (q, l) = (sl.size * 0.31, c - sl.size * 0.36);
                 for n in 0..4 { g.fill(rc(l + (n % 2) as f32 * (q + sl.size * 0.10), y + sl.size * 0.14 + (n / 2) as f32 * (q + sl.size * 0.10), q, q), q * 0.28, if n == 0 { WHITE } else { ac }, if pressed { 0.6 } else { 0.95 }) }
+                continue;
+            }
+            if it.path == bar::WINS {
+                // Dos ventanas, una detrás de la otra.
+                let (z, a) = (sl.size, if pressed { 0.6 } else { 0.95 });
+                g.fill(rc(c - z * 0.36, y + z * 0.16, z * 0.50, z * 0.40), z * 0.09, ac, a);
+                g.fill(rc(c - z * 0.14, y + z * 0.42, z * 0.50, z * 0.40), z * 0.09, WHITE, a);
                 continue;
             }
             match &it.icon {
@@ -561,7 +596,7 @@ impl App {
                 if !it.sep {
                     let tw = g.text_width(&it.name, 13.0) + 26.0;
                     let r = rc((sl.x + sl.w / 2.0 - tw / 2.0).clamp(2.0, d.w - tw - 2.0), floor - sl.size - 38.0, tw, 27.0);
-                    g.fill(r, 9.0, [0.05, 0.055, 0.08], 0.86 * d.amp);
+                    g.fill(r, 9.0, VEIL, 0.86 * d.amp);
                     g.text(&it.name, r, 13.0, 500, Al::C, WHITE, d.amp);
                 }
             }
@@ -636,6 +671,7 @@ impl App {
         let fg = self.fg;
         let Some(it) = self.dock.as_mut().and_then(|d| d.items.get_mut(k)) else { return };
         if it.path == bar::START { bar::press(&[VK_LWIN]); return }
+        if it.path == bar::WINS { self.toggle_over(); return }
         if it.wins.is_empty() {
             it.hop = 2.0;
             shell::open(&it.path);
@@ -649,7 +685,7 @@ impl App {
     } }
     /// Relaciona ventanas abiertas con iconos. Devuelve true si cambió algo.
     fn scan(&mut self) -> bool {
-        if DEMO { if let Some(d) = &mut self.dock { for k in [1, 4, 6] { if let Some(i) = d.items.get_mut(k) { i.wins = vec![1] } } } return false }
+        if DEMO { if let Some(d) = &mut self.dock { for k in [2, 5, 7] { if let Some(i) = d.items.get_mut(k) { i.wins = vec![1] } } } return false }
         let wins: Vec<HWND> = shell::top_windows().into_iter().filter(|&h| shell::is_app_window(h)).collect();
         let live: Vec<isize> = wins.iter().map(|h| h.0 as isize).collect();
         self.names.retain(|k, _| live.contains(k));
@@ -666,7 +702,7 @@ impl App {
                 it.wins = mine;
             }
         }
-        d.items.retain(|i| i.pinned || i.sep || i.path == TRASH || i.path == bar::START || !i.wins.is_empty());
+        d.items.retain(|i| i.pinned || i.sep || i.path == TRASH || i.path.starts_with("bruma:") || !i.wins.is_empty());
         let mut new: Vec<(String, Vec<isize>)> = vec![];
         for (h, n) in left { match new.iter_mut().find(|x| x.0 == n) { Some(x) => x.1.push(h), None => new.push((n, vec![h])) } }
         for (n, w) in new {
@@ -684,7 +720,7 @@ impl App {
 
     // ───────── Ciclo ─────────
     fn tick(&mut self) { unsafe {
-        if self.finder.is_some() || self.center.is_some() { return } // el buscador tiene el foco: el dock conserva su estado
+        if self.finder.is_some() || self.center.is_some() || self.over.is_some() || self.spaces.is_some() { return } // el buscador tiene el foco: el dock conserva su estado
         self.fg = GetForegroundWindow().0 as isize;
         let (over, full) = self.covered();
         if let Some(d) = &mut self.dock { d.full = full }
@@ -709,6 +745,9 @@ impl App {
     fn second(&mut self) { unsafe {
         self.ticks += 1;
         let old = self.fg;
+        if self.view.as_mut().is_some_and(|v| !matches!(v.try_wait(), Ok(None))) { self.view = None }
+        self.sky_second();
+        self.cover_second();
         self.tick();
         if self.dock.as_ref().is_some_and(|d| d.full) { return }
         if old != self.fg && !self.anim { self.paint_dock() }
@@ -733,6 +772,8 @@ impl App {
     fn keep_level(&mut self) { unsafe {
         let Some(first) = self.panels.first() else { return };
         let fg = HWND(self.fg as _);
+        // Al elegir un archivo o mirar su vista rápida, los paneles se quedan donde están.
+        if fg == self.ctrl || shell::class_of(fg) == "BrumaVista" { return }
         // Con los ajustes abiertos, los paneles suben para que se vean los cambios.
         let want = if DEMO || self.settings.is_some() { true } else if shell::is_desktop(fg) {
             self.raised || { let mut h = GetWindow(fg, GW_HWNDNEXT); let mut below = false; while let Ok(x) = h { if x == first.hwnd { below = true; break } h = GetWindow(x, GW_HWNDNEXT) } below }
@@ -756,6 +797,7 @@ impl App {
         let done = std::mem::take(&mut *DONE.lock().unwrap());
         let mut touched = vec![];
         for d in done {
+            if d.id == wave::COVER { self.cover_ready(&d.px); if !touched.contains(&d.id) { touched.push(d.id) } continue }
             let bmp = self.g.bitmap(&d.px.px, d.px.w, d.px.h);
             if d.id == DOCK {
                 let color = shell::vivid(&d.px.px).unwrap_or(WHITE);
@@ -766,7 +808,7 @@ impl App {
             }
             if !touched.contains(&d.id) { touched.push(d.id) }
         }
-        for id in touched { if id == DOCK { if !self.anim { self.paint_dock() } } else if id == finder::SEARCH { self.paint_search() } else if let Some(i) = self.index(id) { self.paint(i) } }
+        for id in touched { if id == DOCK { if !self.anim { self.paint_dock() } } else if id == wave::COVER { self.paint_center(); self.paint_mini() } else if id == finder::SEARCH { self.paint_search() } else if let Some(i) = self.index(id) { self.paint(i) } }
     }
     fn relayout(&mut self) {
         self.work = work_area();
@@ -778,14 +820,26 @@ impl App {
     fn recolor(&mut self, force: bool) {
         let Some(c) = shell::desktop_color() else { return };
         // Con un fondo animado el color varía un poco en cada lectura: solo se cambia si es otro color de verdad.
-        if !force && c.iter().zip(self.accent).all(|(a, b)| (a - b).abs() < 0.12) { return }
-        self.accent = c;
+        if !force && c.iter().zip(self.base).all(|(a, b)| (a - b).abs() < 0.12) { return }
+        self.base = c;
+        self.skin();
+        self.repaint();
+    }
+    /// Aplica el tema elegido (sin redibujar).
+    fn skin(&mut self) {
+        let t = theme::get(&self.cfg.theme);
+        self.accent = t.accent.unwrap_or(self.base);
+        self.g.skin(t);
         self.retint();
+    }
+    fn repaint(&mut self) {
         self.paint_settings();
         self.paint_bar();
         self.paint_dock();
-        for i in 0..self.panels.len() { self.paint(i) }
+        // Se vuelve a colocar cada panel porque el redondeo cambia con el tema.
+        for i in 0..self.panels.len() { self.place(i); self.paint(i) }
     }
+    fn set_theme(&mut self, id: &str) { self.cfg.theme = id.into(); self.skin(); self.repaint(); self.save() }
     fn tray(&self, op: NOTIFY_ICON_MESSAGE) { unsafe {
         let mut n = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.ctrl, uID: 1, uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP, uCallbackMessage: M_TRAY, ..Default::default() };
         for (a, b) in n.szTip.iter_mut().zip("Bruma\0".encode_utf16()) { *a = b }
@@ -795,7 +849,7 @@ impl App {
         if let Some(i) = ic { let _ = DestroyIcon(i); }
     } }
 }
-fn widget_h(k: &Kind) -> f32 { match k { Kind::Clock => 130.0, Kind::Calendar(_) => 270.0, _ => 140.0 } }
+fn widget_h(k: &Kind) -> f32 { match k { Kind::Clock => 130.0, Kind::Calendar(_) => 270.0, Kind::Weather => 200.0, _ => 140.0 } }
 fn cells(list: bool, w: f32, ic: f32) -> (usize, f32, f32) {
     let u = w - 20.0;
     if list { (1, u, (10.0 + ic * 20.0 / 46.0).max(24.0)) } else { let c = (u / (ic + 44.0)).floor().max(1.0); (c as usize, u / c, ic + 40.0) }
@@ -855,10 +909,11 @@ unsafe fn menu(id: isize, hit: i32) {
     // Sobre una app el menú habla de la app; lo de Bruma pasa a un submenú.
     let mut own = m;
     let start = id == DOCK && a.dock.as_ref().and_then(|d| d.items.get(hit as usize)).is_some_and(|i| i.path == bar::START);
+    
     let system = |m: HMENU| for (n, t) in system::entries() { if t == "-" { sep(m) } else { add(m, n, t, false) } };
     if start { system(m); sep(m); own = CreatePopupMenu().unwrap_or_default(); let _ = AppendMenuW(m, MF_POPUP, own.0 as usize, w!("Bruma")); }
     if id == DOCK {
-        if let Some(i) = a.dock.as_ref().and_then(|d| d.items.get(hit as usize)).filter(|i| !i.sep && i.path != bar::START) {
+        if let Some(i) = a.dock.as_ref().and_then(|d| d.items.get(hit as usize)).filter(|i| !i.sep && !i.path.starts_with("bruma:")) {
             path = i.path.clone();
             add(m, 1, if i.wins.is_empty() { "Abrir" } else { "Abrir otra ventana" }, false);
             if i.pinned { add(m, 2, "Quitar del dock", false) } else if path != TRASH { add(m, 3, "Mantener en el dock", false) }
@@ -873,15 +928,16 @@ unsafe fn menu(id: isize, hit: i32) {
             let _ = AppendMenuW(m, MF_POPUP, own.0 as usize, w!("Bruma"));
         }
     } else if let Some(i) = a.index(id) {
+        if matches!(a.panels[i].kind, Kind::Weather) { add(m, 16, "Cambiar ciudad…", false); sep(m) }
         if let Kind::Loose(t) = &a.panels[i].kind {
             path = t.path.clone();
-            add(m, 1, "Abrir", false); add(m, 10, "Mostrar en su carpeta", false); add(m, 15, "Devolver a la caja Escritorio", false);
+            add(m, 1, "Abrir", false); add(m, 17, "Vista rápida\tEspacio", false); add(m, 10, "Mostrar en su carpeta", false); add(m, 15, "Devolver a la caja Escritorio", false);
             sep(m);
         }
         if let Kind::Box(b) = &a.panels[i].kind {
             if let Some(it) = b.items.get(hit.max(-1) as usize) {
                 path = it.path.clone();
-                add(m, 1, "Abrir", false); add(m, 10, "Mostrar en su carpeta", false);
+                add(m, 1, "Abrir", false); add(m, 17, "Vista rápida\tEspacio", false); add(m, 10, "Mostrar en su carpeta", false);
             } else {
                 add(m, 11, "Abrir carpeta", false); add(m, 12, "Ver como lista", b.list); add(m, 13, "Plegar", b.folded); add(m, 14, "Quitar caja (no borra archivos)", false);
             }
@@ -892,13 +948,23 @@ unsafe fn menu(id: isize, hit: i32) {
     let m = own;
     let key = finder::KEYS[a.cfg.hotkey as usize % 3].0;
     add(m, 22, &format!("Buscar…\t{}", if a.key_ok { key } else { "atajo ocupado" }), false);
+    add(m, 24, "Ver ventanas abiertas\tCtrl+Alt+V", false);
     sep(m);
     add(m, 23, "Ajustes de Bruma…", false);
     add(m, 20, "Nueva caja desde carpeta…", false);
     add(m, 21, "Agregar app al dock…", false);
     sep(m);
+    let sp = CreatePopupMenu().unwrap_or_default();
+    for (k, s) in a.cfg.spaces.iter().enumerate() { add(sp, 80 + k, &s.name, k == a.cfg.space) }
+    sep(sp);
+    if a.cfg.spaces.len() < spaces::MAX { add(sp, 90, "Agregar espacio", false) }
+    add(sp, 91, "Personalizar este espacio…", false);
+    let _ = AppendMenuW(m, MF_POPUP, sp.0 as usize, w!("Espacios de trabajo"));
+    let te = CreatePopupMenu().unwrap_or_default();
+    for (k, t) in theme::THEMES.iter().enumerate() { add(te, 100 + k, t.name, a.cfg.theme == t.id) }
+    let _ = AppendMenuW(m, MF_POPUP, te.0 as usize, w!("Tema"));
     let sub = CreatePopupMenu().unwrap_or_default();
-    for (k, w) in a.cfg.widgets.iter().enumerate() { add(sub, 30 + k, match w.kind.as_str() { "reloj" => "Reloj", "calendario" => "Calendario", _ => "Sistema" }, w.on) }
+    for (k, w) in a.cfg.widgets.iter().enumerate() { add(sub, 30 + k, match w.kind.as_str() { "reloj" => "Reloj", "calendario" => "Calendario", "clima" => "Clima (usa internet)", _ => "Sistema" }, w.on) }
     let _ = AppendMenuW(m, MF_POPUP, sub.0 as usize, w!("Widgets"));
     let ex = CreatePopupMenu().unwrap_or_default();
     let levels = [(255u8, "Apagada"), (230, "Suave (10 %)"), (209, "Media (18 %)"), (189, "Alta (26 %)"), (168, "Muy alta (34 %)")];
@@ -954,11 +1020,19 @@ unsafe fn menu(id: isize, hit: i32) {
             }
             a.save();
         },
+        16 => a.open_city(),
+        17 => { a.choose(id, hit.max(0) as usize); a.quick_look() }
+        24 => a.toggle_over(),
+        80..=88 => a.go_space(c - 80),
+        90 => a.new_space(),
+        91 => a.edit_space(false),
+        100..=104 => a.set_theme(theme::THEMES[c - 100].id),
         20 | 21 => if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).arg(if c == 20 { "--elegir-carpeta" } else { "--elegir-app" }).spawn(); },
+        30..=39 if a.cfg.city.is_none() && a.cfg.widgets.get(c - 30).is_some_and(|w| w.kind == "clima" && !w.on) => a.open_city(),
         30..=39 => if let Some(w) = a.cfg.widgets.get_mut(c - 30) {
             w.on = !w.on;
             let w = w.clone();
-            if w.on { a.add_widget(&w) } else if let Some(i) = a.panels.iter().position(|p| matches!((&p.kind, w.kind.as_str()), (Kind::Clock, "reloj") | (Kind::Calendar(_), "calendario") | (Kind::System, "sistema"))) { a.remove_panel(i) }
+            if w.on { a.add_widget(&w) } else if let Some(i) = a.panels.iter().position(|p| matches!((&p.kind, w.kind.as_str()), (Kind::Clock, "reloj") | (Kind::Calendar(_), "calendario") | (Kind::System, "sistema") | (Kind::Weather, "clima"))) { a.remove_panel(i) }
             a.save();
         },
         40..=44 => { a.cfg.explorer_alpha = levels[c - 40].0; a.explorer(a.cfg.explorer_alpha); a.save() }
@@ -997,18 +1071,26 @@ unsafe extern "system" fn ctrl_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
             2 => a.animate(),
             3 => a.poll_edge(),
             4 => { let _ = KillTimer(Some(h), 4); for id in std::mem::take(&mut a.dirty) { if let Some(i) = a.index(id) { a.reload(i) } } a.loose_sync() }
+            6 => a.wave_tick(),
+            7 => { let _ = KillTimer(Some(h), 7); a.ask_city() }
+            8 => a.over_frame(),
             5 => { let _ = KillTimer(Some(h), 5); a.relayout(); a.recolor(false) }
             _ => {}
         },
         M_TICK => { a.tick(); if !a.anim { a.paint_dock() } }
         M_ICON => a.icons_ready(),
-        WM_HOTKEY => a.toggle_search(),
+        WM_HOTKEY => if w.0 == 2 { a.toggle_over() } else { a.toggle_search() },
+        M_SKY => a.sky_ready(),
+        M_PICK => if let Some(&(id, k)) = a.shown.get(w.0) { a.select(id, k) },
+        WM_KEYDOWN => a.pick_key(VIRTUAL_KEY(w.0 as u16), l.0 & (1 << 30) != 0),
+        WM_ACTIVATE => { if w.0 & 0xffff == 0 && a.view.is_none() { a.unpick() } return DefWindowProcW(h, m, w, l) }
         M_FOUND => a.found(),
         M_INDEX => a.requery(),
-        M_CLOSE => if a.finder.as_ref().is_some_and(|f| f.hwnd.0 as usize == w.0) { a.close_search(false) } else if a.center.as_ref().is_some_and(|c| c.hwnd.0 as usize == w.0) { a.close_center() },
+        M_CLOSE => if a.finder.as_ref().is_some_and(|f| f.hwnd.0 as usize == w.0) { a.close_search(false) } else if a.center.as_ref().is_some_and(|c| c.hwnd.0 as usize == w.0) { a.close_center() }
+            else if a.over.as_ref().is_some_and(|o| o.hwnd.0 as usize == w.0) { a.close_over(false) } else if a.spaces.as_ref().is_some_and(|o| o.hwnd.0 as usize == w.0) { a.close_spaces() },
         M_STATUS => if !DEMO { a.status_ready() },
         #[cfg(feature = "demo")]
-        _ if (WM_APP + 20..WM_APP + 26).contains(&m) => demo::act(a, m - WM_APP - 20, w.0, l.0),
+        _ if (WM_APP + 20..WM_APP + 34).contains(&m) => demo::act(a, m - WM_APP - 20, w.0, l.0),
         M_MOVE => a.follow(),
         M_DRAG => desk::drag(w.0 as isize, l.0 as usize),
         M_HELLO => welcome(),
@@ -1025,12 +1107,16 @@ unsafe extern "system" fn ctrl_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
                 a.redeal();
                 a.save();
             } else if c.dwData == 2 { add_pin(a, &p) }
+            if std::mem::take(&mut a.editing) { a.edit_space(false) }
             return LRESULT(1);
         }
         WM_CLOSE => {
             if DEMO { let _ = TerminateProcess(GetCurrentProcess(), 0); }
             a.close_search(false);
+            a.close_over(false);
+            a.close_spaces();
             a.close_settings();
+            if let Some(mut v) = a.view.take() { let _ = v.kill(); }
             a.bar_off();
             bar::desktop_icons(false);
             a.explorer(255);
@@ -1069,10 +1155,12 @@ unsafe extern "system" fn panel_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> L
     if id == finder::SEARCH { return finder::proc(a, h, m, w, l, ((l.0 >> 16) & 0xffff) as i16 as f32 / a.g.scale) }
     if id == bar::CENTER { if m == WM_MOUSEMOVE { track(h) } return bar::center_proc(a, h, m, w, l, (l.0 & 0xffff) as i16 as f32 / a.g.scale, ((l.0 >> 16) & 0xffff) as i16 as f32 / a.g.scale) }
     if id == settings::SETTINGS { if m == WM_MOUSEMOVE { track(h) } return settings::settings_proc(a, h, m, w, l, (l.0 & 0xffff) as i16 as f32 / a.g.scale, ((l.0 >> 16) & 0xffff) as i16 as f32 / a.g.scale) }
-    if m == WM_MOUSEACTIVATE { return LRESULT(MA_NOACTIVATE as isize) }
     let s = a.g.scale;
     let (x, y) = ((l.0 & 0xffff) as i16 as f32 / s, ((l.0 >> 16) & 0xffff) as i16 as f32 / s);
     if m == WM_MOUSEMOVE { track(h) }
+    if id == over::OVER { return over::over_proc(a, h, m, w, l, x, y) }
+    if id == spaces::SPACES { return spaces::spaces_proc(a, h, m, w, l, x, y) }
+    if m == WM_MOUSEACTIVATE { return LRESULT(MA_NOACTIVATE as isize) }
     if id == bar::BAR { return bar::bar_proc(a, h, m, w, l, x) }
     if id == DOCK { return dock_proc(a, h, m, w, l, x) }
     let Some(i) = a.index(id) else { return DefWindowProcW(h, m, w, l) };
@@ -1099,6 +1187,8 @@ unsafe extern "system" fn panel_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> L
         WM_MOUSELEAVE => if a.panels[i].hover != -1 { a.panels[i].hover = -1; a.paint(i) },
         WM_LBUTTONDOWN => {
             let k = a.hit(i, x, y);
+            if k >= 0 && matches!(a.panels[i].kind, Kind::Weather) { a.open_city(); return LRESULT(0) }
+            if k < 0 { a.unpick() }
             let p = &mut a.panels[i];
             if k >= 0 {
                 if matches!(p.kind, Kind::Box(_) | Kind::Loose(_)) { a.press = Some((id, k, x, y)) }
@@ -1110,7 +1200,7 @@ unsafe extern "system" fn panel_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> L
             }
         }
         WM_LBUTTONUP => {
-            a.press = None;
+            if let Some((_, k, ..)) = a.press.take().filter(|p| p.0 == id) { a.choose(id, k as usize); return LRESULT(0) }
             if let Some((resize, ..)) = a.panels[i].drag.take() {
                 let _ = ReleaseCapture();
                 // Se mueve libre y al soltar se alinea a la cuadrícula.
@@ -1171,7 +1261,7 @@ unsafe fn dock_proc(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM, x: f32) 
             a.paint_dock();
         }
         WM_CAPTURECHANGED => if let Some(d) = &mut a.dock { d.down = None },
-        WM_MBUTTONUP => if let (Some(k), Some(d)) = (at(a), &a.dock) { if !d.items[k].sep && d.items[k].path != bar::START { shell::open(&d.items[k].path) } },
+        WM_MBUTTONUP => if let (Some(k), Some(d)) = (at(a), &a.dock) { if !d.items[k].sep && !d.items[k].path.starts_with("bruma:") { shell::open(&d.items[k].path) } },
         WM_RBUTTONUP => { let k = at(a).map_or(-1, |k| k as isize); let _ = PostMessageW(Some(a.ctrl), M_MENU, WPARAM(DOCK as usize), LPARAM(k)); }
         WM_DROPFILES => {
             let d = HDROP(w.0 as _);

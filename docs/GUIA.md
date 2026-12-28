@@ -13,8 +13,14 @@ Dock, cajas de carpetas y widgets de vidrio para Windows 11. Abre `Bruma.exe`.
 - **Salida de sonido:** en el centro de control, "Reproducir en" elige por dónde suena el PC.
 - **Iconos del escritorio:** si una caja ya muestra el escritorio, los iconos del fondo se ocultan para no repetirse. Tus archivos no se mueven. Se apaga en Ajustes y vuelven al salir.
 - **Archivos sueltos:** arrastra un archivo desde la caja del escritorio al fondo para dejarlo a la vista, y de vuelta a la caja para guardarlo. Solo cambia dónde se muestra. También puedes arrastrarlo a otra app.
+- **Espacios de trabajo:** los cuatro cuadritos de la barra superior, junto al centro de control. Clic en un espacio para cambiar, en el lápiz para ponerle nombre y elegir sus carpetas y apps, y en "Agregar espacio" para crear otro (hasta 9). Cada uno recuerda también sus widgets y su tema. Cambiar de espacio no cierra ventanas, y quitar uno no borra archivos.
+- **Vista rápida:** clic en un archivo de una caja y barra espaciadora. Muestra fotos, videos, audio, PDF y texto. Izquierda y derecha cambian de archivo; arriba y abajo pasan las páginas; espacio o Esc cierran. Los archivos que solo están en la nube no se descargan.
+- **Vista de ventanas:** `Ctrl+Alt+V` o el segundo icono del dock. Clic o Enter para ir a una ventana, la X para cerrarla, Esc para salir.
+- **Temas:** Cristal, Noche, Nieve, Aurora y Brasa, en Ajustes de Bruma o en el menú.
+- **Música:** la barra muestra ondas que siguen el sonido; el centro de control añade la carátula.
+- **Clima:** apagado de fábrica, porque usa internet. Se enciende en el menú, Widgets, y pide tu ciudad. Bruma consulta en Open-Meteo la ciudad que escribes y su pronóstico cada 30 minutos.
 - **Carpetas abiertas:** las ventanas del Explorador tienen vidrio con desenfoque detrás. Su transparencia y la del vidrio de Bruma se ajustan por separado.
-- **Notch:** si usas una app de este tipo, puede quedar pegada al borde y por delante de la barra. Agrega el título de su ventana en `bruma.ini`: `encima=Título|Otro`.
+- **Notch:** si usas una app de este tipo, puede quedar pegada al borde y por delante de la barra. Agrega el título de su ventana en `bruma.ini`: `encima=Título|Otro`. Si esa app se abrió como administrador, Windows no deja que Bruma la mueva: ciérrala y ábrela normal.
 - **Menú:** clic en las tres barras de arriba a la izquierda, o clic derecho en cualquier panel. Ahí están las cajas nuevas, los widgets, la transparencia del Explorador y "Salir".
 
 Las cajas solo muestran carpetas: Bruma no mueve, renombra ni borra archivos.

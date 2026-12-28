@@ -4,7 +4,7 @@ use windows::Win32::Security::*;
 use windows::Win32::System::Power::SetSuspendState;
 use windows::Win32::System::Shutdown::LockWorkStation;
 
-pub const FIRST: usize = 80;
+pub const FIRST: usize = 200;
 /// Texto y destino; vacío = acción especial; "-" = separador.
 const LIST: [(&str, &str); 17] = [
     ("Administrador de tareas", "taskmgr.exe"), ("Configuración", "ms-settings:"), ("Explorador de archivos", r"C:\Windows\explorer.exe"), ("Ejecutar…", ""), ("-", ""),
