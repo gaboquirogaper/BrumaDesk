@@ -17,13 +17,33 @@ It magnifies under the cursor, marks open apps and hides when a window covers it
 
 ![The dock magnifies under the cursor](docs/dock.webp)
 
+### Workspaces
+Each workspace has its own folders, apps, widgets and theme. Switch and customize them from the top bar.
+
+![Switching between the Personal, Work and Study workspaces](docs/espacios.webp)
+
+### Quick view
+Pick a file in a box and press the space bar: photos, videos, PDFs or text, without opening them. Arrow keys go to the next one.
+
+![Quick view of two photos, a PDF and a text file](docs/vista.webp)
+
+### Window overview
+Every open window as a thumbnail, with `Ctrl+Alt+V` or from the dock.
+
+![Thumbnails of the open windows](docs/ventanas.webp)
+
+### Five themes
+Cristal, Noche, Nieve, Aurora and Brasa. In Cristal, the accent colour comes from your wallpaper.
+
+![Bruma's five themes](docs/temas.webp)
+
 ### App and file search
 Press `Ctrl+Alt+B`, type, hit Enter. The index stays on your PC.
 
 ![Searching for an app and a folder](docs/buscador.webp)
 
 ### Control centre
-Music, volume, microphone and sound output from the top bar.
+Music with cover art and waves, volume, microphone and sound output from the top bar.
 
 ![Control centre](docs/centro.webp)
 
@@ -36,10 +56,6 @@ Sizes and transparency change as you drag.
 - **Boxes** that show folders on the desktop. Bruma never moves, renames or deletes your files.
 - **Loose files:** choose what stays in the box and what sits on the wallpaper.
 - **Blurred glass** behind File Explorer windows.
-- **Workspaces:** each with its own folders, apps, widgets and theme. Switch and customize them from the top bar.
-- **Quick view:** pick a file in a box and press the space bar to see photos, videos, PDFs or text. Arrow keys go to the next one.
-- **Window overview** with `Ctrl+Alt+V` or from the dock.
-- **Five themes**, plus cover art and waves for the music playing.
 - **Widgets** for clock, calendar, system and weather (off by default).
 - **Your wallpaper is left alone:** the accent colour comes from it.
 

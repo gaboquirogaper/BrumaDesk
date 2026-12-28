@@ -1090,7 +1090,7 @@ unsafe extern "system" fn ctrl_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LR
             else if a.over.as_ref().is_some_and(|o| o.hwnd.0 as usize == w.0) { a.close_over(false) } else if a.spaces.as_ref().is_some_and(|o| o.hwnd.0 as usize == w.0) { a.close_spaces() },
         M_STATUS => if !DEMO { a.status_ready() },
         #[cfg(feature = "demo")]
-        _ if (WM_APP + 20..WM_APP + 34).contains(&m) => demo::act(a, m - WM_APP - 20, w.0, l.0),
+        _ if (WM_APP + 20..WM_APP + 36).contains(&m) => demo::act(a, m - WM_APP - 20, w.0, l.0),
         M_MOVE => a.follow(),
         M_DRAG => desk::drag(w.0 as isize, l.0 as usize),
         M_HELLO => welcome(),

@@ -15,13 +15,33 @@ Se amplía al pasar el cursor, marca las apps abiertas y se esconde cuando una v
 
 ![El dock se amplía al pasar el cursor](docs/dock.webp)
 
+### Espacios de trabajo
+Cada espacio tiene sus carpetas, apps, widgets y tema. Se cambian y personalizan desde la barra superior.
+
+![Cambio entre los espacios Personal, Trabajo y Estudio](docs/espacios.webp)
+
+### Vista rápida
+Elige un archivo de una caja y pulsa la barra espaciadora: fotos, videos, PDF o texto, sin abrirlos. Con las flechas pasas al siguiente.
+
+![Vista rápida de dos fotos, un PDF y un texto](docs/vista.webp)
+
+### Vista de ventanas
+Todas las ventanas abiertas en miniatura, con `Ctrl+Alt+V` o desde el dock.
+
+![Miniaturas de las ventanas abiertas](docs/ventanas.webp)
+
+### Cinco temas
+Cristal, Noche, Nieve, Aurora y Brasa. En Cristal, el color de acento sale de tu fondo.
+
+![Los cinco temas de Bruma](docs/temas.webp)
+
 ### Buscador de apps y archivos
 `Ctrl+Alt+B`, escribe y Enter. El índice se queda en tu PC.
 
 ![Búsqueda de una app y una carpeta](docs/buscador.webp)
 
 ### Centro de control
-Música, volumen, micrófono y salida de sonido desde la barra superior.
+Música con carátula y ondas, volumen, micrófono y salida de sonido desde la barra superior.
 
 ![Centro de control](docs/centro.webp)
 
@@ -34,10 +54,6 @@ Tamaños y transparencias cambian mientras mueves el deslizador.
 - **Cajas** que muestran carpetas en el escritorio. Bruma no mueve, renombra ni borra tus archivos.
 - **Archivos sueltos:** decide qué se ve en la caja y qué queda sobre el fondo.
 - **Vidrio con desenfoque** detrás de las ventanas del Explorador.
-- **Espacios de trabajo:** cada uno con sus carpetas, apps, widgets y tema. Se cambian y personalizan desde la barra superior.
-- **Vista rápida:** elige un archivo de una caja y pulsa la barra espaciadora para ver fotos, videos, PDF o texto. Con las flechas pasas al siguiente.
-- **Vista de ventanas** con `Ctrl+Alt+V` o desde el dock.
-- **Cinco temas** y carátula con ondas de la música que suena.
 - **Widgets** de reloj, calendario, sistema y clima (apagado de fábrica).
 - **Tu fondo no se toca:** el color de acento sale de él.
 

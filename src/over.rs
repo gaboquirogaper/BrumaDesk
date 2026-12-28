@@ -54,14 +54,20 @@ impl App {
         let mut wins = vec![];
         for h in shell::top_windows() {
             // Un "notch" no es una ventana a la que se quiera ir.
-            if DEMO || !shell::is_app_window(h) || self.cfg.above.contains(&shell::title(h)) { continue }
+            #[cfg(feature = "demo")]
+            if demo::sample(h) == 0 { continue }
+            if !shell::is_app_window(h) || self.cfg.above.contains(&shell::title(h)) { continue }
             let small = IsIconic(h).as_bool();
             let mut r = RECT::default();
             if small || DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, std::mem::size_of::<RECT>() as u32).is_err() { r = RECT { left: 0, top: 0, right: 1600, bottom: 1000 } }
             let (w, hh) = ((r.right - r.left).max(1) as f32, (r.bottom - r.top).max(1) as f32);
             if w < 60.0 || hh < 40.0 { continue }
+            #[cfg(not(feature = "demo"))]
             let id = h.0 as isize;
+            #[cfg(not(feature = "demo"))]
             let app = self.dock.as_ref().and_then(|d| d.items.iter().find(|i| i.wins.contains(&id)));
+            #[cfg(feature = "demo")]
+            let app = self.dock.as_ref().and_then(|d| d.items.get(demo::sample(h) - 1));
             let thumb = if small { 0 } else { DwmRegisterThumbnail(host, h).unwrap_or(0) };
             wins.push(Win { h, title: shell::title(h), thumb, from: Cell { x: r.left as f32 / s, y: r.top as f32 / s, w: w / s, h: hh / s }, to: Cell { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, small, icon: app.and_then(|a| a.icon.clone()), name: app.map(|a| a.name.clone()).unwrap_or_default() });
         }

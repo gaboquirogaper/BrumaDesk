@@ -31,14 +31,14 @@ impl App {
     pub fn song_changed(&mut self) { unsafe {
         let t = self.status.media.as_ref().map(|m| format!("{}|{}", m.0, m.1)).unwrap_or_default();
         if t != self.wave.title { self.wave.title = t; self.wave.age = 0; self.wave.cover = None; self.wave.color = None }
-        let on = self.status.media.as_ref().is_some_and(|m| m.2) && !DEMO;
+        let on = self.status.media.as_ref().is_some_and(|m| m.2);
         if on && !self.wave.on { self.wave.on = true; SetTimer(Some(self.ctrl), 6, 80, None); }
         if !on { self.wave.on = false } // el temporizador se apaga solo cuando las ondas terminan de bajar
         if self.status.media.is_none() { self.hide_mini() }
         if DEMO { self.wave.levels = (0..N).map(|i| 0.25 + 0.7 * ((i as f32 * 1.7).sin() * (i as f32 * 0.45).cos()).abs()).collect(); if self.wave.cover.is_none() { self.demo_cover() } }
     } }
     fn demo_cover(&mut self) {
-        let px: Vec<u8> = (0..96u32 * 96).flat_map(|i| { let (x, y) = (i % 96, i / 96); let sun = (x as i32 - 62).pow(2) + (y as i32 - 44).pow(2) < 150; let hill = y as f32 > 62.0 + (x as f32 / 9.0).sin() * 7.0; if sun { [190, 240, 255, 255] } else if hill { [110, 50, 70, 255] } else { [150 - y as u8, 110 + (y / 2) as u8, 180 + (y / 2) as u8, 255] } }).collect();
+        let px: Vec<u8> = (0..96u32 * 96).flat_map(|i| { let (x, y) = (i % 96, i / 96); let sun = (x as i32 - 62).pow(2) + (y as i32 - 44).pow(2) < 150; let hill = y as f32 > 62.0 + (x as f32 / 9.0).sin() * 7.0; if sun { [190, 226, 255, 255] } else if hill { [98, 34, 84, 255] } else { [150 - (y / 3) as u8, 44 + y as u8, 120 + (y * 2) as u8, 255] } }).collect();
         self.cover_ready(&shell::Pixels { px, w: 96, h: 96 });
     }
     /// La app de música suele publicar la carátula un poco después que el título: se pide otra vez.
@@ -58,9 +58,11 @@ impl App {
     pub fn wave_tick(&mut self) { unsafe {
         let mut v = 0.0;
         if self.wave.on {
-            if self.wave.meter.as_ref().is_none_or(|m| m.0 != self.status.out) { self.wave.meter = meter().ok().map(|m| (self.status.out.clone(), m)) }
+            if !DEMO && self.wave.meter.as_ref().is_none_or(|m| m.0 != self.status.out) { self.wave.meter = meter().ok().map(|m| (self.status.out.clone(), m)) }
             v = self.wave.meter.as_ref().and_then(|m| m.1.GetPeakValue().ok()).unwrap_or(0.0);
             v = scaled(v, &mut self.wave.top);
+            #[cfg(feature = "demo")]
+            { v = v.max(demo::level()) }
         }
         let l = &mut self.wave.levels;
         l.resize(N, 0.0);

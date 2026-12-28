@@ -31,6 +31,14 @@ pub fn status() -> status::Status {
     status::Status { vol: 62, mute: false, mic: Some((45, false)), net: Some((true, "Casa".into())), battery: None,
         outs: vec![o("a", "Altavoces"), o("b", "Auriculares"), o("c", "Monitor")], out: "a".into(), media: Some(("Niebla de la mañana".into(), "Demo".into(), true)) }
 }
+/// Nivel de sonido inventado, para que las ondas se muevan sin música de verdad.
+pub fn level() -> f32 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as f32 / 1000.0;
+    let beat = (1.0 - (t * 1.9).fract()).powi(2);
+    (0.18 + 0.62 * beat + 0.3 * (t * 7.3).sin().abs() * (t * 1.1).cos().abs()).min(1.0)
+}
+/// Solo salen en la vista de ventanas las que el grabador marca; la marca dice de qué icono del dock son.
+pub unsafe fn sample(h: HWND) -> usize { GetPropW(h, w!("BrumaMuestra")).0 as usize }
 /// Órdenes del grabador: 0 ajustes, 1 buscador, 2 centro de control, 3 soltar el archivo `w` en el punto `l`.
 pub unsafe fn act(a: &mut App, k: u32, w: usize, l: isize) {
     match k {
@@ -44,7 +52,13 @@ pub unsafe fn act(a: &mut App, k: u32, w: usize, l: isize) {
         10 => a.new_space(),
         11 => a.go_space(w),
         12 => a.open_city(),
-        13 => a.toggle_over(),
+        13 => {
+            a.toggle_over();
+            // Sin tomar el foco, los títulos quedarían detrás del vidrio.
+            if let Some(o) = &a.over { let _ = SetWindowPos(o.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
+        }
+        // El color de acento sale del fondo, cuando ya está pintado.
+        14 => a.recolor(true),
         _ => {
             let p = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
             let item = |i: &Panel| match &i.kind { Kind::Box(b) => b.items.get(w).map(|t| t.path.clone()), _ => None };
