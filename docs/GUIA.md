@@ -16,6 +16,7 @@ Dock, cajas de carpetas y widgets de vidrio para Windows 11. Abre `Bruma.exe`.
 - **Espacios de trabajo:** los cuatro cuadritos de la barra superior, junto al centro de control. Clic en un espacio para cambiar, en el lápiz para ponerle nombre y elegir sus carpetas y apps, y en "Agregar espacio" para crear otro (hasta 9). Cada uno recuerda también sus widgets y su tema. Cambiar de espacio no cierra ventanas, y quitar uno no borra archivos.
 - **Vista rápida:** clic en un archivo de una caja y barra espaciadora. Muestra fotos, videos, audio, PDF y texto. Izquierda y derecha cambian de archivo; arriba y abajo pasan las páginas; espacio o Esc cierran. Los archivos que solo están en la nube no se descargan.
 - **Vista de ventanas:** `Ctrl+Alt+V` o el segundo icono del dock. Clic o Enter para ir a una ventana, la X para cerrarla, Esc para salir.
+- **Juegos y video a pantalla completa:** la barra y el dock se esconden. La tecla Windows los trae encima; se van con un clic en el juego, con la tecla Windows otra vez o tras 6 segundos sin usarlos. En juegos con pantalla completa exclusiva o abiertos como administrador puede no funcionar: usa el modo "ventana sin bordes".
 - **Temas:** Cristal, Noche, Nieve, Aurora y Brasa, en Ajustes de Bruma o en el menú.
 - **Música:** la barra muestra ondas que siguen el sonido; el centro de control añade la carátula.
 - **Clima:** apagado de fábrica, porque usa internet. Se enciende en el menú, Widgets, y pide tu ciudad. Bruma consulta en Open-Meteo la ciudad que escribes y su pronóstico cada 30 minutos.

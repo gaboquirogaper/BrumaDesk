@@ -2,7 +2,7 @@
 
 <p align="center"><b>Dock, cajas, widgets y barra superior de vidrio para Windows 11.</b><br>Hecho en Rust, sin navegador incrustado. Usa entre 20 y 30 MB de memoria.</p>
 
-<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.0/BrumaDesk-0.2.0-windows-x64.zip"><img src="docs/descargar.svg" alt="Descargar BrumaDesk 0.2.0 para Windows 11" height="48"></a></p>
+<p align="center"><a href="https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.1/BrumaDesk-0.2.1-windows-x64.zip"><img src="docs/descargar.svg" alt="Descargar BrumaDesk 0.2.1 para Windows 11" height="48"></a></p>
 
 <p align="center"><b>Español</b> · <a href="README.en.md">English</a> · <a href="docs/GUIA.md">Guía completa</a></p>
 
@@ -11,7 +11,7 @@
 ## Qué hace
 
 ### Un dock que reemplaza la barra de tareas
-Se amplía al pasar el cursor, marca las apps abiertas y se esconde cuando una ventana lo tapa. Con clic derecho puedes cerrar una app o finalizar su tarea.
+Se amplía al pasar el cursor, marca las apps abiertas y se esconde cuando una ventana lo tapa. Dentro de un juego a pantalla completa, la tecla Windows lo trae junto con la barra. Con clic derecho puedes cerrar una app o finalizar su tarea.
 
 ![El dock se amplía al pasar el cursor](docs/dock.webp)
 
@@ -58,7 +58,7 @@ Tamaños y transparencias cambian mientras mueves el deslizador.
 - **Tu fondo no se toca:** el color de acento sale de él.
 
 ## Instalación
-1. [Descarga el .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.0/BrumaDesk-0.2.0-windows-x64.zip) y extrae todo en una carpeta tuya.
+1. [Descarga el .zip](https://github.com/gaboquirogaper/BrumaDesk/releases/download/v0.2.1/BrumaDesk-0.2.1-windows-x64.zip) y extrae todo en una carpeta tuya.
 2. Abre `Bruma.exe`. No requiere instalador ni permisos de administrador.
 3. La primera vez pregunta si quieres que se abra al iniciar Windows y se agrega al menú Inicio como **BrumaDesk**.
 

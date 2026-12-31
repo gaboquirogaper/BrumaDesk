@@ -157,6 +157,8 @@ impl App {
         if b.shown == on { return }
         b.shown = on;
         for h in [b.glass.hwnd, b.hwnd] { let _ = ShowWindow(h, if on { SW_SHOWNOACTIVATE } else { SW_HIDE }); }
+        // Un juego "siempre encima" la dejaría tapada.
+        if on { for h in [b.glass.hwnd, b.hwnd] { let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); } }
         self.paint_mini();
     } }
     /// Nombre de la app activa, para la izquierda de la barra.

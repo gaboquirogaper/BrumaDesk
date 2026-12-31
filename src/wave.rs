@@ -12,7 +12,7 @@ pub const MW: f32 = 27.0;
 #[derive(Default)]
 pub struct Wave {
     pub cover: Option<ID2D1Bitmap>, color: Option<Rgb>, title: String, age: u32,
-    pub levels: Vec<f32>, meter: Option<(String, IAudioMeterInformation)>, mini: Option<HWND>, on: bool, seen: bool, pub at: (f32, f32),
+    pub levels: Vec<f32>, meter: Option<(String, IAudioMeterInformation)>, pub mini: Option<HWND>, on: bool, seen: bool, pub at: (f32, f32),
     /// Nivel más alto de los últimos segundos.
     top: f32,
 }

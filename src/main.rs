@@ -5,6 +5,7 @@ mod bar;
 mod config;
 #[cfg(feature = "demo")]
 mod demo;
+mod call;
 mod desk;
 mod finder;
 #[cfg(test)]
@@ -92,6 +93,7 @@ struct App {
     /// Color sacado del fondo de pantalla; `accent` es el que manda el tema.
     base: Rgb, wave: wave::Wave, sky: weather::Sky, over: Option<over::Over>, spaces: Option<spaces::Panel2>, editing: bool,
     /// Archivo elegido con un clic, y los que recorre la vista rápida.
+    call: Option<call::Call>, key: call::Key, game: HWND,
     pick: Option<(isize, usize)>, shown: Vec<(isize, usize)>, view: Option<std::process::Child>,
 }
 struct Global(UnsafeCell<Option<App>>);
@@ -181,7 +183,7 @@ unsafe fn run() -> Result<()> {
     let scale = GetDpiForSystem() as f32 / 96.0;
     first_run(&mut cfg, work, scale);
     let base = shell::desktop_color().unwrap_or([0.45, 0.72, 1.0]);
-    let a = App { ctrl, base, wave: Default::default(), sky: Default::default(), over: None, spaces: None, editing: false, pick: None, shown: vec![], view: None, g: Gfx::new(scale)?, comp: Comp::new()?, cfg, panels: vec![], dock: None, jobs: tx, accent: base, work, next: 2,
+    let a = App { ctrl, base, wave: Default::default(), sky: Default::default(), over: None, spaces: None, editing: false, call: None, key: Default::default(), game: HWND::default(), pick: None, shown: vec![], view: None, g: Gfx::new(scale)?, comp: Comp::new()?, cfg, panels: vec![], dock: None, jobs: tx, accent: base, work, next: 2,
         minute: 99, cpu: 0.0, times: (0, 0), names: HashMap::new(), fg: 0, raised: false, taskbar_msg: RegisterWindowMessageW(w!("TaskbarCreated")), dirty: vec![], ticks: 0, anim: false, finder: None, queries: qtx, key_ok: false, indexer: None,
         behind: vec![], hooks: vec![], press: None,
         bar: None, center: None, settings: None, status: Default::default(), cmd: status::start(ch, M_STATUS), guard: None, peek: None };
@@ -632,7 +634,7 @@ impl App {
         d.near = 0;
         if !show { d.inside = false }
         // Solo mientras está oculto se consulta el cursor, para detectar el borde inferior.
-        unsafe { if show { let _ = KillTimer(Some(ctrl), 3); } else { SetTimer(Some(ctrl), 3, 120, None); } }
+        unsafe { if show && self.call.is_none() { let _ = KillTimer(Some(ctrl), 3); } else { SetTimer(Some(ctrl), 3, if self.call.is_some() { 40 } else { 120 }, None); } }
         self.start_anim();
     }
     fn covered(&self) -> (bool, bool) { unsafe {
@@ -657,6 +659,7 @@ impl App {
         (p.x - c).abs() < self.px(w / 2.0 + 24.0) && p.y <= self.work.bottom + 2 && p.y > self.work.bottom - self.px(self.icon_size() * self.cfg.zoom + 34.0)
     } }
     fn poll_edge(&mut self) { unsafe {
+        if self.call_poll() { return }
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         let (_, _, w) = self.dock_layout();
@@ -723,6 +726,8 @@ impl App {
         if self.finder.is_some() || self.center.is_some() || self.over.is_some() || self.spaces.is_some() { return } // el buscador tiene el foco: el dock conserva su estado
         self.fg = GetForegroundWindow().0 as isize;
         let (over, full) = self.covered();
+        let called = !DEMO && self.called(full);
+        let full = full && !called;
         if let Some(d) = &mut self.dock { d.full = full }
         // Si apareció por el borde y el cursor nunca pasó por encima, no llega el aviso de salida: se comprueba aquí.
         if self.dock.as_ref().is_some_and(|d| d.inside && d.down.is_none()) && !self.over_dock() {
@@ -731,7 +736,7 @@ impl App {
         }
         let fixed = self.cfg.dock_fixed;
         let inside = self.dock.as_ref().is_some_and(|d| d.inside);
-        self.set_show(!full && (fixed || !over || inside || self.settings.is_some()));
+        self.set_show(!full && (fixed || !over || inside || called || self.settings.is_some()));
         self.show_bar(!full);
         if self.watch_taskbar() { self.set_show(false) }
         if full { return } // En juegos o video a pantalla completa no se dibuja nada.
